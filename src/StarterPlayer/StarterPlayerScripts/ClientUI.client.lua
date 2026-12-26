@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local cam = workspace.CurrentCamera
+local UI = {}
 local remotes = RS:WaitForChild("Remotes")
 
 local clientReady = remotes:WaitForChild("ClientReady")
@@ -25,240 +26,32 @@ local buildEvent = remotes:WaitForChild("Build")
 local moveEvent = remotes:WaitForChild("MoveUnit")
 local mintCoinsFn = remotes:WaitForChild("MintCoins")
 
-local RES_ICON_IDS = {
-    Food = "rbxassetid://116058834544343",
-    Production = "rbxassetid://133724666415042",
-    Gold = "rbxassetid://81698570471619",
-    Research = "rbxassetid://96964255724768",
-    Energy = "rbxassetid://116884639050179",
-    Token = "rbxassetid://113906290006201",
-    Coins = "rbxassetid://73202892728924",
-    Shards = "rbxassetid://94079303151820",
-    Pity = "rbxassetid://77316730313513",
-    Army = "rbxassetid://122397432138919",
-}
 
--- Toy-box bright theme: sky blue, cloud cream, sunny yellow, grass green.
-local C = {
-    navy = Color3.fromRGB(56, 150, 235),
-    navyDark = Color3.fromRGB(38, 98, 190),
-    teal = Color3.fromRGB(66, 184, 190),
-    paper = Color3.fromRGB(255, 251, 240),
-    paperDark = Color3.fromRGB(255, 240, 203),
-    paperDarker = Color3.fromRGB(255, 225, 165),
-    textDark = Color3.fromRGB(43, 52, 84),
-    textMuted = Color3.fromRGB(110, 118, 145),
-    textLight = Color3.fromRGB(255, 255, 255),
-    textLightMuted = Color3.fromRGB(210, 235, 255),
-    gold = Color3.fromRGB(255, 196, 38),
-    goldDark = Color3.fromRGB(240, 164, 10),
-    goldDeep = Color3.fromRGB(198, 124, 0),
-    good = Color3.fromRGB(58, 168, 84),
-    goodLight = Color3.fromRGB(130, 224, 150),
-    bad = Color3.fromRGB(238, 84, 84),
-    badLight = Color3.fromRGB(255, 140, 140),
-    food = Color3.fromRGB(96, 190, 84),
-    foodDark = Color3.fromRGB(58, 148, 52),
-    prod = Color3.fromRGB(245, 140, 63),
-    prodDark = Color3.fromRGB(208, 104, 32),
-    goldRes = Color3.fromRGB(255, 196, 38),
-    energy = Color3.fromRGB(255, 210, 63),
-    energyLight = Color3.fromRGB(255, 224, 110),
-    token = Color3.fromRGB(168, 102, 232),
-    tokenDark = Color3.fromRGB(128, 70, 200),
-    tokenLight = Color3.fromRGB(216, 178, 255),
-    plum = Color3.fromRGB(128, 70, 200),
-    accent = Color3.fromRGB(78, 168, 235),
-    disabled = Color3.fromRGB(214, 218, 230),
-    shadow = Color3.fromRGB(43, 52, 84),
-}
-
-local RARITY_DARK = {
-    Common = Color3.fromRGB(104, 96, 84),
-    Rare = Color3.fromRGB(36, 92, 164),
-    Epic = Color3.fromRGB(116, 58, 168),
-    Mythic = Color3.fromRGB(170, 110, 18),
-}
-
-local RARITY_LIGHT = {
-    Common = Color3.fromRGB(212, 216, 222),
-    Rare = Color3.fromRGB(122, 182, 255),
-    Epic = Color3.fromRGB(200, 152, 255),
-    Mythic = Color3.fromRGB(255, 212, 102),
-}
-
-local F_TITLE = Enum.Font.GothamBlack
-local F_BOLD = Enum.Font.GothamBold
-local F_BLACK = Enum.Font.GothamBlack
-local F_BODY = Enum.Font.GothamBold
-pcall(function() F_BODY = Enum.Font.GothamMedium end)
-
-local TICK_LENGTH = 40
-local economyTarget = 600
-
-local function fmt(n)
-    return tostring(math.floor(tonumber(n) or 0))
-end
-
-local function new(class, props, parent)
-    local inst = Instance.new(class)
-    for k, v in pairs(props or {}) do
-        inst[k] = v
-    end
-    if parent then
-        inst.Parent = parent
-    end
-    return inst
-end
-
-local function corner(inst, r)
-    return new("UICorner", { CornerRadius = UDim.new(0, r or 8) }, inst)
-end
-
-local function stroke(inst, color, thickness, trans)
-    return new("UIStroke", {
-        Color = color or C.gold,
-        Thickness = thickness or 1.5,
-        Transparency = trans or 0,
-    }, inst)
-end
-
-local function mkLabel(parent, text, textSize, color, pos, sizeU, xAlign, font, wrapped)
-    local l = new("TextLabel", {
-        BackgroundTransparency = 1,
-        Text = tostring(text),
-        Font = font or F_BODY,
-        TextSize = math.max(textSize or 16, 15),
-        TextColor3 = color or C.textDark,
-        TextXAlignment = xAlign or Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Center,
-        Position = pos or UDim2.new(0, 0, 0, 0),
-        Size = sizeU or UDim2.new(1, 0, 0, 20),
-        TextWrapped = wrapped == true,
-        TextTruncate = wrapped == true and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd,
-    }, parent)
-    return l
-end
-
-local function mkButton(parent, text, textSize, pos, sizeU, bg, textColor, font)
-    local b = new("TextButton", {
-        Text = tostring(text),
-        Font = font or F_BOLD,
-        TextSize = math.max(textSize or 17, 16),
-        TextColor3 = textColor or C.textDark,
-        BackgroundColor3 = bg or C.gold,
-        BorderSizePixel = 0,
-        AutoButtonColor = true,
-        Position = pos or UDim2.new(0, 0, 0, 0),
-        Size = sizeU or UDim2.new(0, 120, 0, 40),
-    }, parent)
-    corner(b, 14)
-    return b
-end
-
--- ============ RESOURCE LOGOS ============
-local RES_ICON_IDS = RES_ICON_IDS or {
-    Food = "rbxassetid://116058834544343",
-    Production = "rbxassetid://133724666415042",
-    Gold = "rbxassetid://81698570471619",
-    Research = "rbxassetid://96964255724768",
-    Energy = "rbxassetid://116884639050179",
-    Tokens = "rbxassetid://113906290006201",
-    Token = "rbxassetid://113906290006201",
-    Coins = "rbxassetid://73202892728924",
-    Shards = "rbxassetid://94079303151820",
-    Pity = "rbxassetid://77316730313513",
-    Army = "rbxassetid://122397432138919",
-}
-local RES_META = {
-    Food = { color = Color3.fromRGB(238, 84, 84), dark = Color3.fromRGB(196, 48, 48), label = "Food" },
-    Production = { color = Color3.fromRGB(245, 140, 63), dark = Color3.fromRGB(196, 96, 30), label = "Production" },
-    Gold = { color = Color3.fromRGB(255, 196, 38), dark = Color3.fromRGB(222, 158, 0), label = "Gold" },
-    Coins = { color = Color3.fromRGB(255, 196, 38), dark = Color3.fromRGB(222, 158, 0), label = "Coins" },
-    Research = { color = Color3.fromRGB(168, 102, 232), dark = Color3.fromRGB(128, 70, 200), label = "Research" },
-    Energy = { color = Color3.fromRGB(255, 210, 63), dark = Color3.fromRGB(222, 168, 0), label = "Energy" },
-    Tokens = { color = Color3.fromRGB(168, 102, 232), dark = Color3.fromRGB(128, 70, 200), label = "Tokens" },
-    Token = { color = Color3.fromRGB(168, 102, 232), dark = Color3.fromRGB(128, 70, 200), label = "Tokens" },
-    Shards = { color = Color3.fromRGB(168, 102, 232), dark = Color3.fromRGB(128, 70, 200), label = "Shards" },
-    Pity = { color = Color3.fromRGB(255, 196, 38), dark = Color3.fromRGB(222, 158, 0), label = "Pity" },
-    Army = { color = Color3.fromRGB(238, 84, 84), dark = Color3.fromRGB(196, 48, 48), label = "Army" },
-}
-local RES_KEY_ALIAS = { Token = "Tokens" }
-local function makeResIcon(parent, res, x, y, s)
-    res = RES_KEY_ALIAS[res] or res
-    local meta = RES_META[res] or RES_META.Gold
-    local root = new("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.new(0, x, 0, y), Size = UDim2.new(0, s, 0, s) }, parent)
-    local imgId = RES_ICON_IDS[res] or RES_ICON_IDS.Tokens
-    if imgId and imgId ~= "" then
-        local img = Instance.new("ImageLabel")
-        img.Name = "ResIcon"
-        img.BackgroundTransparency = 1
-        img.BorderSizePixel = 0
-        img.Image = imgId
-        img.ScaleType = Enum.ScaleType.Fit
-        img.Size = UDim2.fromScale(1, 1)
-        img.Parent = root
-    else
-        local badge = new("Frame", { BackgroundColor3 = meta.color, BorderSizePixel = 0, Position = UDim2.new(0, 2, 0, 2), Size = UDim2.new(1, -4, 0, s - 4) }, root)
-        corner(badge, s / 2)
-        mkLabel(badge, string.sub(res, 1, 1), math.max(14, s * 0.55), Color3.new(1, 1, 1), UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 1, 0), Enum.TextXAlignment.Center, F_BLACK)
-    end
-    return root
-end
-local function clearIconHolder(holder)
-    if not holder then return end
-    for _, ch in ipairs(holder:GetChildren()) do
-        if ch:IsA("Frame") or ch:IsA("ImageLabel") or ch:IsA("TextLabel") then ch:Destroy() end
-    end
-end
-
-local function makePanel(parent, name, pos, sizeU, anchor)
-    local f = new("Frame", {
-        Name = name,
-        BackgroundColor3 = C.paper,
-        BorderSizePixel = 0,
-        Position = pos,
-        Size = sizeU,
-        ClipsDescendants = true,
-    }, parent)
-    if anchor then
-        f.AnchorPoint = anchor
-    end
-    corner(f, 22)
-    stroke(f, C.gold, 3, 0.1)
-    return f
-end
-
-local function makeHeader(panel, title, height, rightText)
-    local h = new("Frame", {
-        BackgroundColor3 = C.navy,
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, 0, 0, 0),
-        Size = UDim2.new(1, 0, 0, height or 38),
-    }, panel)
-    corner(h, 22)
-    new("Frame", { BackgroundColor3 = C.navy, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, math.floor((height or 38) / 2)), Size = UDim2.new(1, 0, 0, math.ceil((height or 38) / 2)) }, h)
-    new("Frame", {
-        BackgroundColor3 = C.gold,
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, 0, 1, -2),
-        Size = UDim2.new(1, 0, 0, 2),
-    }, h)
-    local titleSize = (height or 38) >= 48 and 27 or 17
-    local lbl = mkLabel(h, title, titleSize, C.textLight, UDim2.new(0, 16, 0, 0), UDim2.new(0.72, 0, 1, -2), Enum.TextXAlignment.Left, F_TITLE)
-    local r = nil
-    if rightText ~= nil then
-        r = mkLabel(h, rightText, 15, C.textLightMuted, UDim2.new(0.55, 0, 0, 0), UDim2.new(0.45, -16, 1, -2), Enum.TextXAlignment.Right, F_BOLD)
-    end
-    return h, lbl, r
-end
-
-local function addCloseButton(panel, headerH, onClose)
-    local b = mkButton(panel, "X", 18, UDim2.new(1, -58, 0, math.floor(((headerH or 54) - 34) / 2)), UDim2.new(0, 42, 0, 34), C.navyDark, C.textLight, F_BOLD)
-    stroke(b, C.gold, 1, 0.6)
-    b.MouseButton1Click:Connect(onClose)
-    return b
-end
+-- ============ THEME & WIDGETS ============
+local Theme = require(script.Parent:WaitForChild("ClientUITheme"))
+local C = Theme.C
+local RARITY_DARK = Theme.RARITY_DARK
+local RARITY_LIGHT = Theme.RARITY_LIGHT
+local F_TITLE = Theme.F_TITLE
+local F_BOLD = Theme.F_BOLD
+local F_BLACK = Theme.F_BLACK
+local F_BODY = Theme.F_BODY
+local TICK_LENGTH = Theme.TICK_LENGTH
+local economyTarget = Theme.economyTarget
+local fmt = Theme.fmt
+local new = Theme.new
+local corner = Theme.corner
+local stroke = Theme.stroke
+local mkLabel = Theme.mkLabel
+local mkButton = Theme.mkButton
+local RES_ICON_IDS = Theme.RES_ICON_IDS
+local RES_META = Theme.RES_META
+local RES_KEY_ALIAS = Theme.RES_KEY_ALIAS
+local makeResIcon = Theme.makeResIcon
+local clearIconHolder = Theme.clearIconHolder
+local makePanel = Theme.makePanel
+local makeHeader = Theme.makeHeader
+local addCloseButton = Theme.addCloseButton
 
 -- ============ SCREEN ROOT ============
 local gui = new("ScreenGui", {
@@ -279,828 +72,23 @@ local canvas = new("Frame", {
 
 local canvasScale = new("UIScale", { Scale = 1 }, canvas)
 
--- ============ CHARACTER AVATARS ============
-local CHAR_MODELS = { starter = "Lion", mid = "Owl", endgame = "Beetle" }
-local charModelFolder = RS:FindFirstChild("CharModels")
-
-local function setCardAvatar(vp, slot)
-    if not vp or not charModelFolder then return end
-    local wm = vp:FindFirstChild("WM")
-    if wm then wm:Destroy() end
-    wm = Instance.new("WorldModel")
-    wm.Name = "WM"
-    wm.Parent = vp
-    local src = charModelFolder:FindFirstChild(CHAR_MODELS[slot] or "")
-    if not src then return end
-    local model = src:Clone()
-    for _, d in ipairs(model:GetDescendants()) do
-        if d:IsA("BasePart") then
-            d.Anchored = true
-            d.CanCollide = false
-            d.CastShadow = false
-        end
-    end
-    pcall(function() model:ScaleTo(0.5) end)
-    local cf, size = model:GetBoundingBox()
-    local center = cf.Position
-    for _, d in ipairs(model:GetDescendants()) do
-        if d:IsA("BasePart") then
-            d.CFrame = CFrame.new(d.Position - center) * (d.CFrame - d.CFrame.Position)
-        end
-    end
-    model.Parent = wm
-    local vcam = vp:FindFirstChildOfClass("Camera")
-    if not vcam then
-        vcam = Instance.new("Camera")
-        vcam.Parent = vp
-    end
-    vp.CurrentCamera = vcam
-    vp.Ambient = Color3.fromRGB(200, 200, 205)
-    vp.LightColor = Color3.fromRGB(255, 245, 235)
-    vp.LightDirection = Vector3.new(-0.4, -1, -0.6)
-    vcam.FieldOfView = 40
-    local dist = math.max(size.Y * 1.55, 3)
-    vcam.CFrame = CFrame.lookAt(Vector3.new(0, size.Y * 0.12, dist), Vector3.new(0, 0, 0))
-end
-
--- ============ LOBBY ============
-local lobby = new("Frame", {
-    Name = "Lobby",
-    BackgroundColor3 = C.paper,
-    BorderSizePixel = 0,
-    Position = UDim2.new(0, 40, 0, 20),
-    Size = UDim2.new(0, 1200, 0, 680),
-    ClipsDescendants = true,
-}, canvas)
-corner(lobby, 16)
-stroke(lobby, C.gold, 2.5, 0.05)
-
-local lobbyHeader = new("Frame", {
-    BackgroundColor3 = C.navy,
-    BorderSizePixel = 0,
-    Position = UDim2.new(0, 0, 0, 0),
-    Size = UDim2.new(1, 0, 0, 86),
-}, lobby)
-new("Frame", { BackgroundColor3 = C.gold, BorderSizePixel = 0, Position = UDim2.new(0, 0, 1, -3), Size = UDim2.new(1, 0, 0, 3) }, lobbyHeader)
-
-local titleLabel = mkLabel(lobbyHeader, "MINUTE CIV", 42, C.textLight, UDim2.new(0, 32, 0, 6), UDim2.new(0, 520, 0, 48), Enum.TextXAlignment.Left, F_TITLE)
-local subtitleLabel = mkLabel(lobbyHeader, "Build your kingdom, grow your land, and explore with friends!", 17, C.textLightMuted, UDim2.new(0, 34, 0, 52), UDim2.new(0, 690, 0, 22), Enum.TextXAlignment.Left, F_BODY)
-
-local function statBox(x, title, valueColor, iconKey)
-    local f = new("Frame", {
-        BackgroundColor3 = C.navyDark,
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, x, 0, 12),
-        Size = UDim2.new(0, 138, 0, 62),
-    }, lobbyHeader)
-    corner(f, 14)
-    stroke(f, C.gold, 2, 0.4)
-    mkLabel(f, title, 12, C.textLightMuted, UDim2.new(0, 10, 0, 4), UDim2.new(0, 80, 0, 16), Enum.TextXAlignment.Left, F_BOLD)
-    local v = mkLabel(f, "0", 24, valueColor, UDim2.new(0, 10, 0, 20), UDim2.new(0, 80, 0, 32), Enum.TextXAlignment.Left, F_BOLD)
-    new("ImageLabel", {
-        BackgroundTransparency = 1,
-        Image = RES_ICON_IDS[iconKey] or "",
-        Position = UDim2.new(0, 92, 0, 13),
-        Size = UDim2.new(0, 36, 0, 36),
-        ScaleType = Enum.ScaleType.Fit,
-    }, f)
-    return v
-end
-
-local coinsLabel = statBox(754, "COINS", C.textLight, "Coins")
-local shardsLabel = statBox(900, "SHARDS", C.tokenLight, "Shards")
-local pityLabel = statBox(1046, "PITY", C.textLight, "Pity")
-
-local function paperCard(parent, x, y, w, h, bg)
-    local f = new("Frame", {
-        BackgroundColor3 = bg or C.paperDark,
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, x, 0, y),
-        Size = UDim2.new(0, w, 0, h),
-    }, parent)
-    corner(f, 12)
-    stroke(f, C.goldDark, 1.2, 0.45)
-    return f
-end
-
-local starterPanel = paperCard(lobby, 28, 100, 432, 334)
-mkLabel(starterPanel, "ACTIVE STARTER", 15, C.goldDeep, UDim2.new(0, 18, 0, 12), UDim2.new(0, 220, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-mkLabel(starterPanel, "Leads your kingdom", 14, C.textMuted, UDim2.new(0, 240, 0, 12), UDim2.new(0, 174, 0, 20), Enum.TextXAlignment.Right, F_BODY)
-
-local starterPreview = new("ViewportFrame", {
-    BackgroundColor3 = C.paperDarker,
-    BackgroundTransparency = 0.25,
-    BorderSizePixel = 0,
-    Position = UDim2.new(0, 18, 0, 44),
-    Size = UDim2.new(0, 160, 0, 210),
-}, starterPanel)
-corner(starterPreview, 10)
-stroke(starterPreview, C.goldDark, 1.2, 0.4)
-setCardAvatar(starterPreview, "starter")
-
-local activeName = mkLabel(starterPanel, "-", 30, C.textDark, UDim2.new(0, 194, 0, 44), UDim2.new(0, 224, 0, 38), Enum.TextXAlignment.Left, F_TITLE)
-local activeRarity = mkLabel(starterPanel, "-", 16, C.textMuted, UDim2.new(0, 196, 0, 84), UDim2.new(0, 220, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-local activePassive = mkLabel(starterPanel, "", 16, C.textDark, UDim2.new(0, 196, 0, 112), UDim2.new(0, 222, 0, 54), Enum.TextXAlignment.Left, F_BODY, true)
-local activeUlt = mkLabel(starterPanel, "", 15, C.goldDeep, UDim2.new(0, 196, 0, 168), UDim2.new(0, 222, 0, 80), Enum.TextXAlignment.Left, F_BODY, true)
-local starterHint = mkLabel(starterPanel, "Click an owned leader in your collection below to change your starter. Your starter is locked in once your kingdom is founded.", 13, C.textMuted, UDim2.new(0, 18, 0, 282), UDim2.new(0, 396, 0, 44), Enum.TextXAlignment.Left, F_BODY, true)
-
-local gachaPanel = paperCard(lobby, 476, 100, 696, 334)
-mkLabel(gachaPanel, "RECRUIT LEADERS", 15, C.goldDeep, UDim2.new(0, 18, 0, 12), UDim2.new(0, 300, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-mkLabel(gachaPanel, "Spend Coins on new leaders. Duplicates become Shards. Pull 50 guarantees a Mythic.", 14, C.textMuted, UDim2.new(0, 18, 0, 32), UDim2.new(0, 660, 0, 20), Enum.TextXAlignment.Left, F_BODY)
-
-local oddsDefs = {
-    { name = "Common 70%", color = RARITY_DARK.Common },
-    { name = "Rare 20%", color = RARITY_DARK.Rare },
-    { name = "Epic 8%", color = RARITY_DARK.Epic },
-    { name = "Mythic 2%", color = RARITY_DARK.Mythic },
-}
-for i, o in ipairs(oddsDefs) do
-    local dot = new("Frame", {
-        BackgroundColor3 = o.color,
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, 18 + (i - 1) * 162, 0, 64),
-        Size = UDim2.new(0, 12, 0, 12),
-    }, gachaPanel)
-    corner(dot, 6)
-    mkLabel(gachaPanel, o.name, 15, o.color, UDim2.new(0, 36 + (i - 1) * 162, 0, 56), UDim2.new(0, 140, 0, 26), Enum.TextXAlignment.Left, F_BOLD)
-end
-
-local pull1 = mkButton(gachaPanel, "PULL 1  ·  100 COINS", 20, UDim2.new(0, 18, 0, 94), UDim2.new(0, 322, 0, 64), C.gold, C.textDark, F_BOLD)
-stroke(pull1, C.goldDark, 1.5, 0.2)
-local pull10 = mkButton(gachaPanel, "PULL 10  ·  1,000 COINS", 20, UDim2.new(0, 356, 0, 94), UDim2.new(0, 322, 0, 64), C.navy, C.textLight, F_BOLD)
-stroke(pull10, C.gold, 1.5, 0.35)
-
-local lobbyNotice = mkLabel(gachaPanel, "Welcome, ruler. Recruit a leader or enter your kingdom.", 18, C.textDark, UDim2.new(0, 18, 0, 170), UDim2.new(0, 660, 0, 46), Enum.TextXAlignment.Left, F_BOLD, true)
-mkLabel(gachaPanel, "• Pulls cost 100 Coins each. You start with 300 Coins; mint Gold into Coins inside your kingdom.", 14, C.textMuted, UDim2.new(0, 18, 0, 228), UDim2.new(0, 660, 0, 20), Enum.TextXAlignment.Left, F_BODY)
-mkLabel(gachaPanel, "• Each leader has a passive bonus and an Energy-cost ultimate. Only your active starter leads your kingdom.", 14, C.textMuted, UDim2.new(0, 18, 0, 250), UDim2.new(0, 660, 0, 20), Enum.TextXAlignment.Left, F_BODY)
-mkLabel(gachaPanel, "• Duplicates give Shards: Common 50, Rare 100, Epic 150, Mythic 200.", 14, C.textMuted, UDim2.new(0, 18, 0, 272), UDim2.new(0, 660, 0, 20), Enum.TextXAlignment.Left, F_BODY)
-
-local collectionPanel = paperCard(lobby, 28, 446, 1144, 176)
-mkLabel(collectionPanel, "STARTER COLLECTION", 15, C.goldDeep, UDim2.new(0, 18, 0, 10), UDim2.new(0, 190, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-local collectionCount = mkLabel(collectionPanel, "0/7", 15, C.textMuted, UDim2.new(0, 196, 0, 10), UDim2.new(0, 70, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-mkLabel(collectionPanel, "Click an owned leader to make them your starter", 14, C.textMuted, UDim2.new(0, 400, 0, 10), UDim2.new(0, 726, 0, 20), Enum.TextXAlignment.Right, F_BODY)
-local grid = new("Frame", {
-    BackgroundTransparency = 1,
-    Position = UDim2.new(0, 16, 0, 40),
-    Size = UDim2.new(0, 1112, 0, 120),
-}, collectionPanel)
-
-local startBtn = mkButton(lobby, "ENTER WORLD", 22, UDim2.new(0, 912, 0, 630), UDim2.new(0, 260, 0, 46), C.gold, C.textDark, F_BOLD)
-stroke(startBtn, C.goldDark, 1.5, 0.15)
-mkLabel(lobby, "Tip: Your kingdom is saved automatically. Open chests in the world to earn Prophecy Tokens for the Mirror.", 15, C.textMuted, UDim2.new(0, 32, 0, 630), UDim2.new(0, 850, 0, 44), Enum.TextXAlignment.Left, F_BODY)
-
--- ============ MATCH HUD ============
-matchFrame = new("Frame", {
-    Name = "Match",
-    BackgroundTransparency = 1,
-    Size = UDim2.new(1, 0, 1, 0),
-    Visible = false,
-}, canvas)
-
-hudRoot = new("Frame", {
-    Name = "HudRoot",
-    BackgroundTransparency = 1,
-    Size = UDim2.new(1, 0, 1, 0),
-}, matchFrame)
-
--- Compact status pill: phase, tick and timer only.
-statusPill = new("Frame", {
-    Name = "StatusPill",
-    BackgroundColor3 = C.navy,
-    BorderSizePixel = 0,
-    Position = UDim2.new(0, 20, 0, 16),
-    Size = UDim2.new(0, 340, 0, 42),
-}, hudRoot)
-corner(statusPill, 21)
-stroke(statusPill, C.gold, 1.6, 0.2)
-phaseTickLabel = mkLabel(statusPill, "WORLD · LIVE", 15, C.textLight, UDim2.new(0, 18, 0, 0), UDim2.new(0, 238, 1, 0), Enum.TextXAlignment.Left, F_BOLD)
-new("Frame", { BackgroundColor3 = C.gold, BackgroundTransparency = 0.55, BorderSizePixel = 0, Position = UDim2.new(0, 258, 0, 9), Size = UDim2.new(0, 1, 0, 24) }, statusPill)
-timerLabel = mkLabel(statusPill, "", 20, C.textLight, UDim2.new(0, 266, 0, 0), UDim2.new(0, 64, 1, 0), Enum.TextXAlignment.Center, F_BLACK)
-timerLabel.Visible = false
-
--- Left rail: chunky tycoon resource cards stacked vertically.
-resourceChip = new("Frame", {
-    Name = "ResourceCards",
-    BackgroundTransparency = 1,
-    Position = UDim2.new(0, 20, 0, 64),
-    Size = UDim2.new(0, 256, 0, 424),
-}, hudRoot)
-
-local function resourceCard(y, h, accent, iconKey, title, big)
-    local card = new("Frame", {
-        BackgroundColor3 = C.paper,
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, 0, 0, y),
-        Size = UDim2.new(0, 256, 0, h),
-    }, resourceChip)
-    corner(card, 18)
-    local cardStroke = stroke(card, accent, big and 3 or 2.2, 0.15)
-    new("Frame", { BackgroundColor3 = accent, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 5) }, card)
-    -- Gold/Food/Production are symbol-only in the main HUD; Research/Energy keep titles.
-    local symbolOnly = iconKey == "Gold" or iconKey == "Food" or iconKey == "Production"
-    local textAccent = accent
-    if iconKey == "Gold" then textAccent = C.goldDeep
-    elseif iconKey == "Food" then textAccent = C.foodDark
-    elseif iconKey == "Production" then textAccent = C.prodDark
-    elseif iconKey == "Research" then textAccent = C.tokenDark
-    elseif iconKey == "Energy" then textAccent = C.goldDeep end
-    local badgeSize = symbolOnly and 52 or 48
-    local badge = new("Frame", {
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, 10, 0, math.floor((h - badgeSize) / 2)),
-        Size = UDim2.new(0, badgeSize, 0, badgeSize),
-    }, card)
-    corner(badge, badgeSize / 2)
-    stroke(badge, accent, 2.5, 0.1)
-    new("ImageLabel", {
-        BackgroundTransparency = 1,
-        Image = RES_ICON_IDS[iconKey] or "",
-        Position = UDim2.new(0, 3, 0, 3),
-        Size = UDim2.new(0, badgeSize - 6, 0, badgeSize - 6),
-        ScaleType = Enum.ScaleType.Fit,
-    }, badge)
-    local textX = 10 + badgeSize + 10
-    local valY, rateY = 0, 0
-    if symbolOnly then
-        valY = big and 14 or 10
-        rateY = valY + (big and 36 or 30)
-    else
-        mkLabel(card, title, 15, textAccent, UDim2.new(0, textX, 0, big and 10 or 8), UDim2.new(1, -textX - 8, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-        valY = big and 30 or 27
-        rateY = big and 63 or 55
-    end
-    local val = mkLabel(card, "0", big and 30 or 25, C.textDark, UDim2.new(0, textX, 0, valY), UDim2.new(1, -textX - 8, 0, big and 34 or 30), Enum.TextXAlignment.Left, F_BLACK)
-    local rateX = textX
-    if symbolOnly then
-        makeResIcon(card, iconKey, textX, rateY + (big and 1 or 0), big and 17 or 15)
-        rateX = textX + (big and 22 or 19)
-    end
-    local rate = mkLabel(card, "+0/min", 15, textAccent, UDim2.new(0, rateX, 0, rateY), UDim2.new(1, -rateX - 8, 0, 18), Enum.TextXAlignment.Left, F_BOLD)
-    return card, cardStroke, val, rate
-end
-
-goldCard, goldCardStroke, resGoldLabel, resGoldRate = resourceCard(0, 84, C.gold, "Gold", "GOLD", true)
-foodCard, foodCardStroke, resFoodLabel, resFoodRate = resourceCard(94, 84, Color3.fromRGB(130, 198, 118), "Food", "FOOD", true)
-prodCard, prodCardStroke, resProdLabel, resProdRate = resourceCard(188, 72, Color3.fromRGB(255, 178, 110), "Production", "PRODUCTION", false)
-researchCard, researchCardStroke, resResearchLabel, resResearchRate = resourceCard(270, 72, C.tokenLight, "Research", "RESEARCH", false)
-energyCard, energyCardStroke, resEnergyLabel, resEnergyRate = resourceCard(352, 72, C.energyLight, "Energy", "ENERGY", false)
-
--- Right rail: vertical menu.
-goalsBtn = mkButton(hudRoot, "WORLD", 15, UDim2.new(0, 1136, 0, 64), UDim2.new(0, 124, 0, 44), C.paper, C.textDark, F_BOLD)
-stroke(goalsBtn, C.goldDeep, 1.2, 0.35)
-empireBtn = mkButton(hudRoot, "EMPIRE", 15, UDim2.new(0, 1136, 0, 116), UDim2.new(0, 124, 0, 44), C.paper, C.textDark, F_BOLD)
-stroke(empireBtn, C.goldDeep, 1.2, 0.35)
-techBtn = mkButton(hudRoot, "UPGRADES", 15, UDim2.new(0, 1136, 0, 168), UDim2.new(0, 124, 0, 44), C.paper, C.textDark, F_BOLD)
-stroke(techBtn, C.goldDeep, 1.2, 0.35)
-prophecyBtn = mkButton(hudRoot, "MIRROR 0", 15, UDim2.new(0, 1136, 0, 220), UDim2.new(0, 124, 0, 44), C.paper, C.textDark, F_BOLD)
-stroke(prophecyBtn, C.goldDeep, 1.2, 0.35)
-camBtn = mkButton(hudRoot, "CAM · ISO", 15, UDim2.new(0, 1136, 0, 272), UDim2.new(0, 124, 0, 36), C.paper, C.textDark, F_BOLD)
-stroke(camBtn, C.goldDeep, 1.2, 0.35)
-resBtn = mkButton(hudRoot, "RES · OFF", 15, UDim2.new(0, 1136, 0, 316), UDim2.new(0, 124, 0, 36), C.paper, C.textDark, F_BOLD)
-stroke(resBtn, C.goldDeep, 1.2, 0.35)
-helpBtn = mkButton(hudRoot, "?", 19, UDim2.new(0, 1136, 0, 360), UDim2.new(0, 124, 0, 44), C.paper, C.textDark, F_BOLD)
-stroke(helpBtn, C.goldDeep, 1.2, 0.35)
-hideBtn = mkButton(hudRoot, "HIDE", 15, UDim2.new(0, 1136, 0, 412), UDim2.new(0, 124, 0, 36), C.paper, C.textMuted, F_BOLD)
-stroke(hideBtn, C.goldDeep, 1.2, 0.45)
-
-restoreBtn = mkButton(matchFrame, "SHOW UI", 13, UDim2.new(0, 1178, 0, 16), UDim2.new(0, 82, 0, 34), C.paper, C.textDark, F_BOLD)
-stroke(restoreBtn, C.gold, 1.2, 0.3)
-restoreBtn.Visible = false
-
--- Bottom command bar: changes with the selected unit or city.
-contextPanel = new("Frame", {
-    Name = "ContextPanel",
-    BackgroundColor3 = C.paper,
-    BorderSizePixel = 0,
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -16),
-    Size = UDim2.new(0, 740, 0, 158),
-    ClipsDescendants = true,
-}, hudRoot)
-corner(contextPanel, 12)
-stroke(contextPanel, C.gold, 2, 0.1)
-
-ctxTitle = mkLabel(contextPanel, "COMMAND", 20, C.goldDeep, UDim2.new(0, 20, 0, 10), UDim2.new(0, 700, 0, 24), Enum.TextXAlignment.Left, F_BOLD)
-ctxLine = mkLabel(contextPanel, "Tap your land to build or upgrade, a settlement to train, or a unit to move it.", 16, C.textDark, UDim2.new(0, 20, 0, 35), UDim2.new(0, 700, 0, 54), Enum.TextXAlignment.Left, F_BODY, true)
-ctxLine.TextYAlignment = Enum.TextYAlignment.Top
-
-contextActions = new("Frame", {
-    Name = "ContextActions",
-    BackgroundTransparency = 1,
-    Position = UDim2.new(0, 20, 0, 94),
-    Size = UDim2.new(0, 700, 0, 44),
-}, contextPanel)
-
-actBtn1 = mkButton(contextActions, "", 15, UDim2.new(0, 0, 0, 0), UDim2.new(0, 225, 0, 44), C.gold, C.textDark, F_BOLD)
-actBtn1.Visible = false
-actBtn2 = mkButton(contextActions, "", 15, UDim2.new(0, 237, 0, 0), UDim2.new(0, 225, 0, 44), C.navy, C.textLight, F_BOLD)
-actBtn2.Visible = false
-actBtn3 = mkButton(contextActions, "", 15, UDim2.new(0, 474, 0, 0), UDim2.new(0, 226, 0, 44), C.navy, C.textLight, F_BOLD)
-actBtn3.Visible = false
-queuedBtn = mkButton(contextActions, "", 15, UDim2.new(0, 0, 0, 0), UDim2.new(0, 480, 0, 44), C.good, C.textLight, F_BOLD)
-queuedBtn.Visible = false
-
-trainButtons = {}
-for i, kind in ipairs({ "settler", "scout", "warrior" }) do
-    local b = mkButton(contextActions, "", 15, UDim2.new(0, (i - 1) * 237, 0, 0), UDim2.new(0, 224, 0, 44), C.navy, C.textLight, F_BOLD)
-    b.Visible = false
-    trainButtons[kind] = b
-end
-
--- (No AP / end-turn controls: units act instantly, then rest briefly.)
-
-feedbackLabel = new("TextLabel", {
-    Name = "Feedback",
-    BackgroundTransparency = 1,
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -176),
-    Size = UDim2.new(0, 900, 0, 28),
-    Text = "",
-    Font = F_BOLD,
-    TextSize = 17,
-    TextColor3 = C.gold,
-    TextStrokeColor3 = C.navyDark,
-    TextStrokeTransparency = 0,
-    TextWrapped = true,
-    Visible = false,
-}, hudRoot)
-
--- Reveal toast
-revealToast = new("Frame", {
-    Name = "RevealToast",
-    BackgroundColor3 = C.paper,
-    BorderSizePixel = 0,
-    AnchorPoint = Vector2.new(0.5, 0),
-    Position = UDim2.new(0.5, 0, 0, 78),
-    Size = UDim2.new(0, 560, 0, 154),
-    Visible = false,
-    ZIndex = 40,
-    ClipsDescendants = true,
-}, canvas)
-corner(revealToast, 14)
-stroke(revealToast, C.gold, 2.5, 0)
-revealHeader = new("Frame", {
-    BackgroundColor3 = C.navy,
-    BorderSizePixel = 0,
-    Position = UDim2.new(0, 0, 0, 0),
-    Size = UDim2.new(1, 0, 0, 30),
-}, revealToast)
-new("Frame", { BackgroundColor3 = C.gold, BorderSizePixel = 0, Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, 2) }, revealHeader)
-mkLabel(revealHeader, "MIRROR OF PROPHECY  ·  CHARACTER REVEALED", 14, C.textLight, UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 1, -2), Enum.TextXAlignment.Center, F_BOLD)
-revealName = mkLabel(revealToast, "", 28, C.textDark, UDim2.new(0, 14, 0, 34), UDim2.new(1, -28, 0, 34), Enum.TextXAlignment.Center, F_TITLE)
-revealRarity = mkLabel(revealToast, "", 15, C.textMuted, UDim2.new(0, 14, 0, 70), UDim2.new(1, -28, 0, 20), Enum.TextXAlignment.Center, F_BOLD)
-revealPassive = mkLabel(revealToast, "", 15, C.textDark, UDim2.new(0, 14, 0, 92), UDim2.new(1, -28, 0, 22), Enum.TextXAlignment.Center, F_BODY, true)
-revealUlt = mkLabel(revealToast, "", 15, C.goldDeep, UDim2.new(0, 14, 0, 116), UDim2.new(1, -28, 0, 32), Enum.TextXAlignment.Center, F_BOLD, true)
-
-ultimateBanner = new("TextLabel", {
-    Name = "UltimateBanner",
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.new(0.5, 0, 0.35, 0),
-    Size = UDim2.new(0, 900, 0, 64),
-    BackgroundTransparency = 1,
-    Text = "",
-    Font = F_BLACK,
-    TextSize = 36,
-    TextColor3 = C.gold,
-    TextStrokeColor3 = Color3.fromRGB(20, 16, 8),
-    TextStrokeTransparency = 0,
-    Visible = false,
-    ZIndex = 41,
-}, canvas)
-
--- ============ MODALS ============
-modalLayer = new("Frame", {
-    Name = "ModalLayer",
-    BackgroundColor3 = Color3.fromRGB(10, 14, 20),
-    BackgroundTransparency = 0.45,
-    BorderSizePixel = 0,
-    Size = UDim2.new(1, 0, 1, 0),
-    Visible = false,
-    Active = true,
-    ZIndex = 30,
-}, canvas)
-
-function modalPanel(name, w, h)
-    local p = makePanel(modalLayer, name, UDim2.new(0.5, 0, 0.5, 0), UDim2.new(0, w, 0, h), Vector2.new(0.5, 0.5))
-    p.Active = true
-    p.Visible = false
-    return p
-end
-
--- ============ BUILD PANEL ============
-buildPanel = modalPanel("BuildPanel", 840, 620)
-buildHeader = makeHeader(buildPanel, "BUILD", 54)
-buildHeaderRight = mkLabel(buildHeader, "TILE", 16, C.textLightMuted, UDim2.new(0, 520, 0, 0), UDim2.new(0, 184, 0, 52), Enum.TextXAlignment.Right, F_BOLD)
-buildClose = addCloseButton(buildPanel, 54, function() buildPanel.Visible = false; end)
-buildSubLabel = mkLabel(buildPanel, "", 16, C.textMuted, UDim2.new(0, 24, 0, 64), UDim2.new(0, 792, 0, 28), Enum.TextXAlignment.Left, F_BODY)
-
-buildRowsFrame = new("Frame", {
-    BackgroundTransparency = 1,
-    Position = UDim2.new(0, 24, 0, 96),
-    Size = UDim2.new(0, 792, 0, 458),
-}, buildPanel)
-new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, buildRowsFrame)
-
-BUILD_ROW_ORDER = { "Farm", "Workshop", "Market", "Barracks", "Library", "Storehouse", "Watchtower" }
-buildRows = {}
-for i, btype in ipairs(BUILD_ROW_ORDER) do
-    local row = new("Frame", {
-        BackgroundColor3 = C.paperDark,
-        BorderSizePixel = 0,
-        LayoutOrder = i,
-        Size = UDim2.new(1, 0, 0, 60),
-    }, buildRowsFrame)
-    corner(row, 14)
-    local iconBadge = new("Frame", { BackgroundColor3 = C.paper, BorderSizePixel = 0, Position = UDim2.new(0, 12, 0, 10), Size = UDim2.new(0, 40, 0, 40) }, row)
-    corner(iconBadge, 20)
-    stroke(iconBadge, C.goldDark, 1.5, 0.3)
-    local bIconMap = { Farm = "Food", Workshop = "Production", Market = "Gold", Barracks = "Army", Library = "Research", Storehouse = "Production", Watchtower = "Energy" }
-    local bIcon = bIconMap[btype] or "Gold"
-    makeResIcon(iconBadge, bIcon, 5, 5, 30)
-    local nameL = mkLabel(row, "", 19, C.textDark, UDim2.new(0, 62, 0, 6), UDim2.new(0, 220, 0, 24), Enum.TextXAlignment.Left, F_BOLD)
-    local descL = mkLabel(row, "", 15, C.textMuted, UDim2.new(0, 62, 0, 31), UDim2.new(0, 380, 0, 24), Enum.TextXAlignment.Left, F_BODY)
-    local costL = mkLabel(row, "", 15, C.goldDeep, UDim2.new(0, 448, 0, 8), UDim2.new(0, 216, 0, 22), Enum.TextXAlignment.Right, F_BOLD)
-    local timeL = mkLabel(row, "", 15, C.textMuted, UDim2.new(0, 448, 0, 32), UDim2.new(0, 216, 0, 22), Enum.TextXAlignment.Right, F_BODY)
-    local btn = mkButton(row, "BUILD", 16, UDim2.new(0, 676, 0, 9), UDim2.new(0, 104, 0, 42), C.navy, C.textLight, F_BOLD)
-    stroke(btn, C.gold, 1.2, 0.4)
-    buildRows[i] = { row = row, name = nameL, desc = descL, cost = costL, time = timeL, btn = btn, type = btype }
-    btn.MouseButton1Click:Connect(function()
-        if requestBuildFromPanel then
-            requestBuildFromPanel(btype)
-        end
-    end)
-end
-buildHintLabel = mkLabel(buildPanel, "One build job per settlement at a time. Costs rise 1.4x for each copy of the same building you already own.", 15, C.textMuted, UDim2.new(0, 24, 0, 566), UDim2.new(0, 792, 0, 36), Enum.TextXAlignment.Center, F_BODY, true)
-
--- ============ WORLD PANEL ============
-worldPanel = modalPanel("WorldPanel", 800, 600)
-worldHeader = makeHeader(worldPanel, "WORLD", 54)
-worldClose = addCloseButton(worldPanel, 54, function() worldPanel.Visible = false; end)
-mkLabel(worldPanel, "Your kingdom at a glance. Income keeps flowing while you are away (up to 8 hours).", 15, C.textMuted, UDim2.new(0, 24, 0, 64), UDim2.new(0, 752, 0, 22), Enum.TextXAlignment.Left, F_BODY)
-
-mkLabel(worldPanel, "YOUR KINGDOM", 15, C.goldDeep, UDim2.new(0, 24, 0, 98), UDim2.new(0, 400, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-worldKingdomLabel = mkLabel(worldPanel, "", 17, C.textDark, UDim2.new(0, 24, 0, 122), UDim2.new(0, 752, 0, 64), Enum.TextXAlignment.Left, F_BODY, true)
-worldKingdomLabel.TextYAlignment = Enum.TextYAlignment.Top
-
-mkLabel(worldPanel, "SHIELD", 15, C.goldDeep, UDim2.new(0, 24, 0, 200), UDim2.new(0, 400, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-worldShieldLabel = mkLabel(worldPanel, "", 17, C.textDark, UDim2.new(0, 24, 0, 224), UDim2.new(0, 752, 0, 44), Enum.TextXAlignment.Left, F_BODY, true)
-worldShieldLabel.TextYAlignment = Enum.TextYAlignment.Top
-
-mkLabel(worldPanel, "INCOME PER MINUTE", 15, C.goldDeep, UDim2.new(0, 24, 0, 282), UDim2.new(0, 400, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-worldIncomeLabel = mkLabel(worldPanel, "", 17, C.textDark, UDim2.new(0, 24, 0, 306), UDim2.new(0, 752, 0, 66), Enum.TextXAlignment.Left, F_BODY, true)
-worldIncomeLabel.TextYAlignment = Enum.TextYAlignment.Top
-
-mkLabel(worldPanel, "BUILDING NOW", 15, C.goldDeep, UDim2.new(0, 24, 0, 386), UDim2.new(0, 400, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-worldTimersLabel = mkLabel(worldPanel, "", 16, C.textDark, UDim2.new(0, 24, 0, 410), UDim2.new(0, 752, 0, 44), Enum.TextXAlignment.Left, F_BODY, true)
-worldTimersLabel.TextYAlignment = Enum.TextYAlignment.Top
-
-mkLabel(worldPanel, "OTHER KINGDOMS", 15, C.goldDeep, UDim2.new(0, 24, 0, 468), UDim2.new(0, 400, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-worldRivalsLabel = mkLabel(worldPanel, "", 15, C.textDark, UDim2.new(0, 24, 0, 492), UDim2.new(0, 752, 0, 60), Enum.TextXAlignment.Left, F_BODY, true)
-worldRivalsLabel.TextYAlignment = Enum.TextYAlignment.Top
-
-leaveWorldBtn = mkButton(worldPanel, "LEAVE WORLD · SAVE & SHIELD", 15, UDim2.new(0, 24, 0, 554), UDim2.new(0, 320, 0, 36), C.navy, C.textLight, F_BOLD)
-stroke(leaveWorldBtn, C.gold, 1.2, 0.35)
-worldHint = mkLabel(worldPanel, "Leaving saves your kingdom and shields it for 24 hours.", 13, C.textMuted, UDim2.new(0, 360, 0, 554), UDim2.new(0, 416, 0, 36), Enum.TextXAlignment.Right, F_BODY, true)
-
--- ============ EMPIRE PANEL ============
-empirePanel = modalPanel("EmpirePanel", 900, 620)
-empireHeader = makeHeader(empirePanel, "YOUR EMPIRE", 54)
-empireClose = addCloseButton(empirePanel, 54, function() empirePanel.Visible = false; end)
-
-empireLeft = new("Frame", {
-    BackgroundTransparency = 1,
-    Position = UDim2.new(0, 24, 0, 72),
-    Size = UDim2.new(0, 300, 0, 500),
-}, empirePanel)
-mkLabel(empireLeft, "RESOURCES", 15, C.goldDeep, UDim2.new(0, 0, 0, 0), UDim2.new(0, 300, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-empireFood = mkLabel(empireLeft, "Food 0", 17, C.textDark, UDim2.new(0, 0, 0, 28), UDim2.new(0, 300, 0, 24), Enum.TextXAlignment.Left, F_BOLD)
-empireProd = mkLabel(empireLeft, "Production 0", 17, C.textDark, UDim2.new(0, 0, 0, 56), UDim2.new(0, 300, 0, 24), Enum.TextXAlignment.Left, F_BOLD)
-empireGold = mkLabel(empireLeft, "Gold 0", 17, C.textDark, UDim2.new(0, 0, 0, 84), UDim2.new(0, 300, 0, 24), Enum.TextXAlignment.Left, F_BOLD)
-empireResearch = mkLabel(empireLeft, "Research 0", 17, C.textDark, UDim2.new(0, 0, 0, 112), UDim2.new(0, 300, 0, 24), Enum.TextXAlignment.Left, F_BOLD)
-empireStorage = mkLabel(empireLeft, "", 14, C.textMuted, UDim2.new(0, 0, 0, 140), UDim2.new(0, 300, 0, 20), Enum.TextXAlignment.Left, F_BODY)
-
-new("Frame", { BackgroundColor3 = C.paperDarker, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 176), Size = UDim2.new(1, 0, 0, 1) }, empireLeft)
-mkLabel(empireLeft, "MINT GOLD INTO COINS", 15, C.goldDeep, UDim2.new(0, 0, 0, 190), UDim2.new(0, 300, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-empireMintBtn = mkButton(empireLeft, "MINT 10 GOLD -> 5 COINS", 14, UDim2.new(0, 0, 0, 216), UDim2.new(0, 300, 0, 40), C.gold, C.textDark, F_BOLD)
-stroke(empireMintBtn, C.goldDark, 1.2, 0.3)
-empireMintLabel = mkLabel(empireLeft, "Coins recruit leaders in the lobby.", 13, C.textMuted, UDim2.new(0, 0, 0, 262), UDim2.new(0, 300, 0, 20), Enum.TextXAlignment.Left, F_BODY)
-
-new("Frame", { BackgroundColor3 = C.paperDarker, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 300), Size = UDim2.new(1, 0, 0, 1) }, empireLeft)
-mkLabel(empireLeft, "PRESTIGE", 15, C.goldDeep, UDim2.new(0, 0, 0, 314), UDim2.new(0, 300, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-empireLegacyBtn = mkButton(empireLeft, "PRESTIGE", 14, UDim2.new(0, 0, 0, 340), UDim2.new(0, 300, 0, 40), C.navy, C.textLight, F_BOLD)
-stroke(empireLegacyBtn, C.gold, 1.2, 0.4)
-empirePrestigeHint = mkLabel(empireLeft, "", 13, C.textMuted, UDim2.new(0, 0, 0, 386), UDim2.new(0, 300, 0, 44), Enum.TextXAlignment.Left, F_BODY, true)
-empirePrestigeHint.TextYAlignment = Enum.TextYAlignment.Top
-
-new("Frame", { BackgroundColor3 = C.paperDarker, BorderSizePixel = 0, Position = UDim2.new(0, 348, 0, 72), Size = UDim2.new(0, 1, 0, 500) }, empirePanel)
-
-mkLabel(empirePanel, "HEROES", 15, C.goldDeep, UDim2.new(0, 374, 0, 72), UDim2.new(0, 300, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-empireEnergyTop = mkLabel(empirePanel, "ENERGY 0/100", 16, C.goldDeep, UDim2.new(0, 374, 0, 96), UDim2.new(0, 494, 0, 22), Enum.TextXAlignment.Left, F_BOLD)
-empireEnergyBg = new("Frame", {
-    BackgroundColor3 = C.paperDarker,
-    BorderSizePixel = 0,
-    Position = UDim2.new(0, 374, 0, 122),
-    Size = UDim2.new(0, 494, 0, 12),
-}, empirePanel)
-corner(empireEnergyBg, 6)
-empireEnergyFill = new("Frame", {
-    BackgroundColor3 = C.energy,
-    BorderSizePixel = 0,
-    Size = UDim2.new(0, 0, 1, 0),
-}, empireEnergyBg)
-corner(empireEnergyFill, 6)
-
-empireCards = {}
-for i, slot in ipairs({ "starter", "mid", "endgame" }) do
-    local y = 148 + (i - 1) * 140
-    local card = new("Frame", {
-        BackgroundColor3 = C.paperDark,
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, 374, 0, y),
-        Size = UDim2.new(0, 494, 0, 128),
-        ClipsDescendants = true,
-    }, empirePanel)
-    corner(card, 10)
-    stroke(card, C.goldDark, 1.2, 0.45)
-    local nameL = mkLabel(card, "Empty Slot", 19, C.textDark, UDim2.new(0, 16, 0, 10), UDim2.new(0, 320, 0, 26), Enum.TextXAlignment.Left, F_BOLD)
-    local rarityL = mkLabel(card, "", 12, C.textMuted, UDim2.new(0, 16, 0, 38), UDim2.new(0, 320, 0, 16), Enum.TextXAlignment.Left, F_BOLD)
-    local passiveL = mkLabel(card, "", 13, C.textMuted, UDim2.new(0, 16, 0, 58), UDim2.new(0, 320, 0, 32), Enum.TextXAlignment.Left, F_BODY, true)
-    passiveL.TextYAlignment = Enum.TextYAlignment.Top
-    local ultL = mkLabel(card, "", 13, C.goldDeep, UDim2.new(0, 16, 0, 92), UDim2.new(0, 320, 0, 32), Enum.TextXAlignment.Left, F_BODY, true)
-    ultL.TextYAlignment = Enum.TextYAlignment.Top
-    local cast = mkButton(card, "", 13, UDim2.new(0, 348, 0, 22), UDim2.new(0, 130, 0, 48), C.gold, C.textDark, F_BOLD)
-    stroke(cast, C.goldDark, 1.2, 0.3)
-    cast.Visible = false
-    local costL = mkLabel(card, "", 12, C.textMuted, UDim2.new(0, 348, 0, 74), UDim2.new(0, 130, 0, 18), Enum.TextXAlignment.Center, F_BOLD)
-    empireCards[i] = { slot = slot, card = card, name = nameL, rarity = rarityL, passive = passiveL, ult = ultL, cast = cast, cost = costL }
-end
-
--- ============ UPGRADE TREE ============
-techPanel = modalPanel("TechPanel", 1160, 680)
-techPanel.BackgroundColor3 = Color3.fromRGB(16, 28, 40)
-techHeader = makeHeader(techPanel, "UPGRADES", 54)
-techCountLabel = mkLabel(techHeader, "0 RP", 18, C.textLight, UDim2.new(0, 520, 0, 0), UDim2.new(0, 320, 0, 52), Enum.TextXAlignment.Right, F_BOLD)
-techClose = addCloseButton(techPanel, 54, function() techPanel.Visible = false; refreshModal() end)
-mkLabel(techPanel, "Passive income and Libraries earn Research Points every minute. Click any node to inspect it, then buy it.", 16, C.textLightMuted, UDim2.new(0, 24, 0, 58), UDim2.new(0, 888, 0, 24), Enum.TextXAlignment.Left, F_BODY)
-mkLabel(techPanel, "Scroll sideways →", 15, C.goldDeep, UDim2.new(0, 920, 0, 58), UDim2.new(0, 216, 0, 24), Enum.TextXAlignment.Right, F_BOLD)
-
-local techTree = { selected = nil, buyReady = false, nodes = {}, links = {}, lanes = {} }
-do
-    local BRANCHES = { "food", "gold", "army" }
-    local CHAINS = {
-        food = { "agriculture", "irrigation", "harvest" },
-        gold = { "trade", "minting", "bazaar" },
-        army = { "military", "fortification", "logistics" },
-    }
-    local UI = {
-        food = { title = "Farm", sub = "FOOD", iconKey = "Food", accent = Color3.fromRGB(130, 198, 118), accentDark = Color3.fromRGB(60, 106, 44) },
-        gold = { title = "Market", sub = "GOLD", iconKey = "Gold", accent = C.gold, accentDark = C.goldDark },
-        army = { title = "Barracks", sub = "ARMY", iconKey = "Army", accent = Color3.fromRGB(232, 116, 102), accentDark = Color3.fromRGB(150, 52, 44) },
-    }
-    local MUTED_ON_DARK = Color3.fromRGB(154, 168, 180)
-    local LINK_OFF = Color3.fromRGB(72, 92, 110)
-    local NODE_W, NODE_H, NODE_X0, NODE_GAP = 320, 124, 196, 56
-    local LANE_Y0, LANE_GAP = 12, 12
-    local CANVAS_W = NODE_X0 + 3 * NODE_W + 2 * NODE_GAP + 24
-    local CANVAS_H = LANE_Y0 * 2 + 3 * NODE_H + 2 * LANE_GAP + 12
-
-    techScroll = new("ScrollingFrame", {
-        Name = "UpgradeTree",
-        BackgroundColor3 = C.navyDark,
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, 24, 0, 90),
-        Size = UDim2.new(0, 1112, 0, 424),
-        CanvasSize = UDim2.new(0, CANVAS_W, 0, CANVAS_H),
-        ScrollingDirection = Enum.ScrollingDirection.X,
-        ScrollBarThickness = 10,
-        ScrollBarImageColor3 = C.gold,
-        ScrollBarImageTransparency = 0.1,
-        AutomaticCanvasSize = Enum.AutomaticSize.None,
-        ClipsDescendants = true,
-        Active = true,
-    }, techPanel)
-    corner(techScroll, 14)
-    stroke(techScroll, C.gold, 1.6, 0.5)
-
-    local treeCanvas = new("Frame", {
-        Name = "TreeCanvas",
-        BackgroundTransparency = 1,
-        Position = UDim2.new(0, 0, 0, 0),
-        Size = UDim2.new(0, CANVAS_W, 0, CANVAS_H),
-    }, techScroll)
-
-    for li, branch in ipairs(BRANCHES) do
-        local ui = UI[branch]
-        local laneY = LANE_Y0 + (li - 1) * (NODE_H + LANE_GAP)
-
-        local lane = new("Frame", {
-            Name = "Lane_" .. branch,
-            BackgroundColor3 = Color3.fromRGB(28, 46, 64),
-            BorderSizePixel = 0,
-            Position = UDim2.new(0, 14, 0, laneY),
-            Size = UDim2.new(0, 166, 0, NODE_H),
-        }, treeCanvas)
-        corner(lane, 12)
-        stroke(lane, ui.accent, 2, 0.15)
-        new("Frame", { BackgroundColor3 = ui.accent, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(0, 6, 1, 0) }, lane)
-        local icon = new("Frame", { BackgroundColor3 = Color3.fromRGB(10, 20, 32), BorderSizePixel = 0, Position = UDim2.new(0, 15, 0, 12), Size = UDim2.new(0, 40, 0, 40) }, lane)
-        corner(icon, 10)
-        stroke(icon, ui.accent, 1.5, 0.25)
-        new("ImageLabel", {
-            BackgroundTransparency = 1,
-            Image = RES_ICON_IDS[ui.iconKey] or "",
-            Position = UDim2.new(0, 3, 0, 3),
-            Size = UDim2.new(0, 34, 0, 34),
-            ScaleType = Enum.ScaleType.Fit,
-        }, icon)
-        mkLabel(lane, ui.title, 22, C.textLight, UDim2.new(0, 60, 0, 12), UDim2.new(0, 102, 0, 28), Enum.TextXAlignment.Left, F_BOLD)
-        mkLabel(lane, ui.sub, 14, ui.accent, UDim2.new(0, 60, 0, 38), UDim2.new(0, 102, 0, 18), Enum.TextXAlignment.Left, F_BOLD)
-        local lvl = mkLabel(lane, "Level 0/3", 16, C.textLight, UDim2.new(0, 18, 0, 64), UDim2.new(0, 140, 0, 22), Enum.TextXAlignment.Left, F_BOLD)
-        local sum = mkLabel(lane, "", 14, MUTED_ON_DARK, UDim2.new(0, 18, 0, 88), UDim2.new(0, 142, 0, 20), Enum.TextXAlignment.Left, F_BODY)
-        techTree.lanes[branch] = { lane = lane, level = lvl, summary = sum, ui = ui }
-
-        for tier, techId in ipairs(CHAINS[branch]) do
-            local nodeX = NODE_X0 + (tier - 1) * (NODE_W + NODE_GAP)
-
-            if tier < #CHAINS[branch] then
-                local linkBar = new("Frame", {
-                    BackgroundColor3 = LINK_OFF,
-                    BorderSizePixel = 0,
-                    Position = UDim2.new(0, nodeX + NODE_W + 8, 0, laneY + NODE_H / 2 - 3),
-                    Size = UDim2.new(0, NODE_GAP - 24, 0, 6),
-                    ZIndex = 1,
-                }, treeCanvas)
-                corner(linkBar, 3)
-                local linkTip = new("Frame", {
-                    BackgroundColor3 = LINK_OFF,
-                    BorderSizePixel = 0,
-                    Rotation = 45,
-                    Position = UDim2.new(0, nodeX + NODE_W + NODE_GAP - 22, 0, laneY + NODE_H / 2 - 8),
-                    Size = UDim2.new(0, 16, 0, 16),
-                    ZIndex = 1,
-                }, treeCanvas)
-                corner(linkTip, 4)
-                techTree.links[branch] = techTree.links[branch] or {}
-                techTree.links[branch][tier] = { bar = linkBar, tip = linkTip }
-            end
-
-            local node = new("TextButton", {
-                Name = "Node_" .. techId,
-                Text = "",
-                AutoButtonColor = false,
-                BackgroundColor3 = C.navyDark,
-                BorderSizePixel = 0,
-                Position = UDim2.new(0, nodeX, 0, laneY),
-                Size = UDim2.new(0, NODE_W, 0, NODE_H),
-                ZIndex = 2,
-            }, treeCanvas)
-            corner(node, 12)
-            local nodeStroke = stroke(node, ui.accent, 1.5, 0.55)
-            local topBar = new("Frame", { BackgroundColor3 = ui.accent, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 5), ZIndex = 3 }, node)
-            local tierL = mkLabel(node, "TIER " .. tostring(tier), 14, ui.accent, UDim2.new(0, 16, 0, 11), UDim2.new(0, 120, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-            local stateL = mkLabel(node, "", 14, C.textLightMuted, UDim2.new(0, 136, 0, 11), UDim2.new(0, 168, 0, 20), Enum.TextXAlignment.Right, F_BOLD)
-            local nameL = mkLabel(node, "", 21, C.textLight, UDim2.new(0, 16, 0, 31), UDim2.new(0, 288, 0, 27), Enum.TextXAlignment.Left, F_BOLD)
-            local descL = mkLabel(node, "", 15, C.textLightMuted, UDim2.new(0, 16, 0, 59), UDim2.new(0, 288, 0, 38), Enum.TextXAlignment.Left, F_BODY, true)
-            descL.TextYAlignment = Enum.TextYAlignment.Top
-            local footL = mkLabel(node, "", 13, MUTED_ON_DARK, UDim2.new(0, 16, 0, 98), UDim2.new(0, 288, 0, 20), Enum.TextXAlignment.Left, F_BODY)
-            for _, lbl in ipairs({ tierL, stateL, nameL, descL, footL }) do lbl.ZIndex = 3 end
-
-            node.MouseButton1Click:Connect(function()
-                techTree.selected = techId
-                if refreshTechSelection then refreshTechSelection() end
-            end)
-
-            techTree.nodes[techId] = {
-                id = techId, branch = branch, tier = tier,
-                node = node, stroke = nodeStroke, topBar = topBar,
-                tierL = tierL, stateL = stateL, nameL = nameL, descL = descL, footL = footL,
-            }
-        end
-    end
-end
-
-techDetail = new("Frame", {
-    Name = "NodeDetail",
-    BackgroundColor3 = Color3.fromRGB(28, 46, 64),
-    BorderSizePixel = 0,
-    Position = UDim2.new(0, 24, 0, 526),
-    Size = UDim2.new(0, 1112, 0, 110),
-}, techPanel)
-corner(techDetail, 14)
-techDetailStroke = stroke(techDetail, C.gold, 2, 0.25)
-new("Frame", { BackgroundColor3 = C.gold, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(0, 6, 1, 0) }, techDetail)
-techDetailKicker = mkLabel(techDetail, "SELECT AN UPGRADE", 14, C.goldDeep, UDim2.new(0, 22, 0, 8), UDim2.new(0, 660, 0, 18), Enum.TextXAlignment.Left, F_BOLD)
-techDetailName = mkLabel(techDetail, "", 24, C.textLight, UDim2.new(0, 22, 0, 25), UDim2.new(0, 668, 0, 29), Enum.TextXAlignment.Left, F_BOLD)
-techDetailDesc = mkLabel(techDetail, "", 16, C.textLight, UDim2.new(0, 22, 0, 56), UDim2.new(0, 676, 0, 48), Enum.TextXAlignment.Left, F_BODY, true)
-techDetailDesc.TextYAlignment = Enum.TextYAlignment.Top
-techDetailCost = mkLabel(techDetail, "", 15, C.goldDeep, UDim2.new(0, 714, 0, 12), UDim2.new(0, 378, 0, 21), Enum.TextXAlignment.Center, F_BOLD)
-techDetailBtn = mkButton(techDetail, "SELECT A NODE", 17, UDim2.new(0, 714, 0, 40), UDim2.new(0, 378, 0, 50), C.navyDark, C.textLight, F_BOLD)
-techDetailBtn.Active = false
-techDetailBtn.AutoButtonColor = false
-techDetailBtn.MouseButton1Click:Connect(function()
-    if techTree.buyReady and techTree.selected then
-        researchEvent:FireServer(techTree.selected)
-    end
-end)
-
-techRateLabel = mkLabel(techPanel, "", 15, C.goldDeep, UDim2.new(0, 24, 0, 646), UDim2.new(0, 1112, 0, 22), Enum.TextXAlignment.Center, F_BOLD)
-
--- ============ MIRROR OF PROPHECY PANEL ============
-prophecyPanel = modalPanel("ProphecyPanel", 860, 620)
-mirrorHeader = makeHeader(prophecyPanel, "MIRROR", 54)
-tokenLabel = mkLabel(mirrorHeader, "0 TOKENS", 19, C.textLight, UDim2.new(0, 500, 0, 0), UDim2.new(0, 238, 0, 52), Enum.TextXAlignment.Right, F_BOLD)
-tokenIcon = new("ImageLabel", {
-    BackgroundTransparency = 1,
-    Image = RES_ICON_IDS.Token,
-    Position = UDim2.new(0, 744, 0, 13),
-    Size = UDim2.new(0, 28, 0, 28),
-    ScaleType = Enum.ScaleType.Fit,
-}, mirrorHeader)
-mirrorClose = addCloseButton(prophecyPanel, 54, function() prophecyPanel.Visible = false; end)
-mkLabel(prophecyPanel, "Spend Prophecy Tokens from chests to recruit a hero.", 15, C.textMuted, UDim2.new(0, 24, 0, 64), UDim2.new(0, 812, 0, 22), Enum.TextXAlignment.Left, F_BODY)
-
-local function mirrorPullCard(x, title, costText, oddsText, stripe)
-    local f = new("Frame", {
-        BackgroundColor3 = C.paperDark,
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, x, 0, 96),
-        Size = UDim2.new(0, 396, 0, 176),
-        ClipsDescendants = true,
-    }, prophecyPanel)
-    corner(f, 10)
-    new("Frame", { BackgroundColor3 = stripe, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 6) }, f)
-    mkLabel(f, title, 20, C.textDark, UDim2.new(0, 18, 0, 16), UDim2.new(0, 360, 0, 28), Enum.TextXAlignment.Left, F_BOLD)
-    mkLabel(f, costText, 15, C.goldDeep, UDim2.new(0, 18, 0, 46), UDim2.new(0, 360, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-    mkLabel(f, oddsText, 14, stripe, UDim2.new(0, 18, 0, 68), UDim2.new(0, 360, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-    return f
-end
-
-midCard = mirrorPullCard(24, "MID HERO", "20 TOKENS", "Rare 70% · Epic 30%", RARITY_DARK.Rare)
-midBtn = mkButton(midCard, "PULL · 20", 18, UDim2.new(0, 18, 0, 108), UDim2.new(0, 360, 0, 48), C.gold, C.textDark, F_BOLD)
-stroke(midBtn, C.goldDark, 1.2, 0.3)
-endgameCard = mirrorPullCard(440, "ENDGAME HERO", "40 TOKENS", "Epic 60% · Mythic 40%", RARITY_DARK.Mythic)
-endgameBtn = mkButton(endgameCard, "PULL · 40", 18, UDim2.new(0, 18, 0, 108), UDim2.new(0, 360, 0, 48), C.gold, C.textDark, F_BOLD)
-stroke(endgameBtn, C.goldDark, 1.2, 0.3)
-
-mkLabel(prophecyPanel, "YOUR HEROES", 16, C.goldDeep, UDim2.new(0, 24, 0, 298), UDim2.new(0, 400, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-mirrorCharsLabel = mkLabel(prophecyPanel, "", 15, C.textDark, UDim2.new(0, 24, 0, 324), UDim2.new(0, 812, 0, 150), Enum.TextXAlignment.Left, F_BODY, true)
-mirrorCharsLabel.TextYAlignment = Enum.TextYAlignment.Top
-prophecyNotice = mkLabel(prophecyPanel, "", 16, C.tokenDark, UDim2.new(0, 24, 0, 482), UDim2.new(0, 812, 0, 26), Enum.TextXAlignment.Center, F_BOLD, true)
-mkLabel(prophecyPanel, "Duplicates refund half your tokens + 10 Energy. Each pool reopens 24h after a pull.", 14, C.textMuted, UDim2.new(0, 24, 0, 560), UDim2.new(0, 812, 0, 24), Enum.TextXAlignment.Center, F_BODY)
-
--- ============ HELP PANEL ============
-helpPanel = modalPanel("HelpPanel", 920, 620)
-makeHeader(helpPanel, "HOW TO PLAY", 54)
-helpClose = addCloseButton(helpPanel, 54, function() helpPanel.Visible = false; end)
-
-function helpBlock(x, y, w, title, body, bodyH)
-    mkLabel(helpPanel, title, 16, C.goldDeep, UDim2.new(0, x, 0, y), UDim2.new(0, w, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
-    local b = mkLabel(helpPanel, body, 14, C.textDark, UDim2.new(0, x, 0, y + 22), UDim2.new(0, w, 0, bodyH), Enum.TextXAlignment.Left, F_BODY, true)
-    b.TextYAlignment = Enum.TextYAlignment.Top
-end
-
-HLX, HLW = 28, 408
-HRX, HRW = 470, 422
-helpBlock(HLX, 68, HLW, "BUILD & GROW",
-    "Tap any owned tile to build a Farm, Workshop, Market, Barracks, Library, Storehouse or Watchtower. One build at a time per settlement. Upgrade buildings to L3; matching tile colors give +25% output.", 86)
-helpBlock(HLX, 178, HLW, "INCOME",
-    "Buildings make Food, Production, Gold and Research every minute, even offline (up to 8 hours). Watch the +1 popups over your buildings. Storage caps each resource - build Storehouses to raise it.", 76)
-helpBlock(HLX, 276, HLW, "TRAIN & EXPAND",
-    "Tap your Town Hall to train Settlers, Scouts and Warriors. Town Hall levels raise your unit cap (10/30/50) and training queue (4/6/8). A Barracks is optional - it just makes training 15% faster per level. Settlements claim a new tile every 5 minutes (or instantly with EXPAND NOW for Gold).", 86)
-helpBlock(HLX, 386, HLW, "UNITS & REST",
-    "Tap a unit, then a highlighted tile to move it instantly. After moving, attacking or settling it rests 6 seconds. A move covers Settler 1, Warrior 2, Scout 3 hexes.", 76)
-
-helpBlock(HRX, 68, HRW, "UPGRADES",
-    "You earn Research Points every minute from passive income and Libraries. Open UPGRADES to see the upgrade tree: pick a node to read its description, then buy tiers from left to right. Each upgrade applies instantly to every building of that type.", 86)
-helpBlock(HRX, 178, HRW, "ENERGY & HEROES",
-    "Moving and attacking build Energy (max 100). Open EMPIRE to see your heroes and cast their ultimates for 40, 70 or 100 Energy.", 60)
-helpBlock(HRX, 262, HRW, "SHIELDS & LOOT",
-    "New and logged-out kingdoms are shielded for 24 hours. Attacking breaks your shield. Move any unit onto a chest to earn Prophecy Tokens plus 20 of your lowest resource (Food, Production or Gold) to spend at the Mirror.", 86)
-helpBlock(HRX, 372, HRW, "COINS & CONTROLS",
-    "Mint Gold into Coins in EMPIRE (10 Gold -> 5 Coins) to recruit leaders in the lobby. Click tiles, buildings and units to select them. HIDE collapses the HUD.", 86)
-
-helpGotIt = mkButton(helpPanel, "GOT IT", 19, UDim2.new(0, 350, 0, 552), UDim2.new(0, 220, 0, 44), C.gold, C.textDark, F_BOLD)
-stroke(helpGotIt, C.goldDark, 1.5, 0.2)
-
--- ============ COACH MARKS ============
-coachFrame = modalPanel("CoachFrame", 760, 330)
-coachHeader = makeHeader(coachFrame, "QUICK START", 42)
-coachStepLabel = mkLabel(coachHeader, "STEP 1 OF 3", 15, C.textLight, UDim2.new(0, 550, 0, 0), UDim2.new(0, 180, 0, 40), Enum.TextXAlignment.Right, F_BOLD)
-coachTitle = mkLabel(coachFrame, "", 22, C.textDark, UDim2.new(0, 24, 0, 54), UDim2.new(0, 712, 0, 30), Enum.TextXAlignment.Left, F_BOLD)
-coachArt = new("Frame", {
-    BackgroundColor3 = C.paperDark,
-    BorderSizePixel = 0,
-    Position = UDim2.new(0, 24, 0, 92),
-    Size = UDim2.new(0, 220, 0, 160),
-}, coachFrame)
-corner(coachArt, 10)
-stroke(coachArt, C.paperDarker, 1.5, 0.15)
-coachBody = mkLabel(coachFrame, "", 16, C.textDark, UDim2.new(0, 264, 0, 92), UDim2.new(0, 472, 0, 160), Enum.TextXAlignment.Left, F_BODY, true)
-coachBody.TextYAlignment = Enum.TextYAlignment.Top
-coachSkip = mkButton(coachFrame, "SKIP", 16, UDim2.new(0, 24, 0, 262), UDim2.new(0, 140, 0, 44), C.paperDark, C.textMuted, F_BOLD)
-coachNext = mkButton(coachFrame, "NEXT", 17, UDim2.new(0, 560, 0, 262), UDim2.new(0, 176, 0, 44), C.gold, C.textDark, F_BOLD)
-stroke(coachNext, C.goldDark, 1.5, 0.2)
+-- ============ LAYOUT ============
+local View = require(script.Parent:WaitForChild("ClientUILayout")).build(UI, canvas)
+local lobby = View.lobby
+local coinsLabel = View.coinsLabel
+local shardsLabel = View.shardsLabel
+local pityLabel = View.pityLabel
+local activeName = View.activeName
+local activeRarity = View.activeRarity
+local activePassive = View.activePassive
+local activeUlt = View.activeUlt
+local pull1 = View.pull1
+local pull10 = View.pull10
+local lobbyNotice = View.lobbyNotice
+local collectionCount = View.collectionCount
+local grid = View.grid
+local startBtn = View.startBtn
+local techTree = View.techTree
 
 -- ============ STATE & HELPERS ============
 local currentState = "Lobby"
@@ -1180,7 +168,7 @@ local COACH_STEPS = {
 
 
 local function artClear()
-    for _, ch in ipairs(coachArt:GetChildren()) do
+    for _, ch in ipairs(UI.coachArt:GetChildren()) do
         ch:Destroy()
     end
 end
@@ -1191,13 +179,13 @@ local function artBox(x, y, w, h, color, r)
         BorderSizePixel = 0,
         Position = UDim2.new(0, x, 0, y),
         Size = UDim2.new(0, w, 0, h),
-    }, coachArt)
+    }, UI.coachArt)
     if r then corner(f, r) end
     return f
 end
 
 local function artLabel(text, x, y, w, h, size, color, font, align)
-    return mkLabel(coachArt, text, size, color, UDim2.new(0, x, 0, y), UDim2.new(0, w, 0, h), align or Enum.TextXAlignment.Center, font or F_BOLD)
+    return mkLabel(UI.coachArt, text, size, color, UDim2.new(0, x, 0, y), UDim2.new(0, w, 0, h), align or Enum.TextXAlignment.Center, font or F_BOLD)
 end
 
 local function artHex(x, y, color, caption, captionColor)
@@ -1291,13 +279,13 @@ local function setFeedback(text, ttl)
     local msg = tostring(text or "")
     feedbackToken += 1
     local token = feedbackToken
-    feedbackLabel.Text = msg
-    feedbackLabel.Visible = msg ~= "" and currentState == "Match" and hudRoot.Visible
+    UI.feedbackLabel.Text = msg
+    UI.feedbackLabel.Visible = msg ~= "" and currentState == "Match" and UI.hudRoot.Visible
     if msg ~= "" then
         task.delay(ttl or 5, function()
             if token == feedbackToken then
-                feedbackLabel.Text = ""
-                feedbackLabel.Visible = false
+                UI.feedbackLabel.Text = ""
+                UI.feedbackLabel.Visible = false
             end
         end)
     end
@@ -1305,41 +293,41 @@ end
 
 local function updateCoach()
     local step = COACH_STEPS[coachStep] or COACH_STEPS[1]
-    coachStepLabel.Text = "STEP " .. coachStep .. " OF " .. #COACH_STEPS
-    coachTitle.Text = step.title
-    coachBody.Text = step.body; drawCoachArt(coachStep)
-    coachNext.Text = coachStep >= #COACH_STEPS and "GOT IT" or "NEXT"
+    UI.coachStepLabel.Text = "STEP " .. coachStep .. " OF " .. #COACH_STEPS
+    UI.coachTitle.Text = step.title
+    UI.coachBody.Text = step.body; drawCoachArt(coachStep)
+    UI.coachNext.Text = coachStep >= #COACH_STEPS and "GOT IT" or "NEXT"
 end
 
 local function anyOverlayVisible()
-    return buildPanel.Visible or worldPanel.Visible or empirePanel.Visible or techPanel.Visible or prophecyPanel.Visible
-        or helpPanel.Visible or coachFrame.Visible
+    return UI.buildPanel.Visible or UI.worldPanel.Visible or UI.empirePanel.Visible or UI.techPanel.Visible or UI.prophecyPanel.Visible
+        or UI.helpPanel.Visible or UI.coachFrame.Visible
 end
 
 local function refreshModal()
-    modalLayer.Visible = anyOverlayVisible()
+    UI.modalLayer.Visible = anyOverlayVisible()
 end
 
 local function hidePanels(keep)
-    if keep ~= buildPanel then buildPanel.Visible = false end
-    if keep ~= worldPanel then worldPanel.Visible = false end
-    if keep ~= empirePanel then empirePanel.Visible = false end
-    if keep ~= techPanel then techPanel.Visible = false end
-    if keep ~= prophecyPanel then prophecyPanel.Visible = false end
-    if keep ~= helpPanel then helpPanel.Visible = false end
-    if keep ~= coachFrame then coachFrame.Visible = false end
+    if keep ~= UI.buildPanel then UI.buildPanel.Visible = false end
+    if keep ~= UI.worldPanel then UI.worldPanel.Visible = false end
+    if keep ~= UI.empirePanel then UI.empirePanel.Visible = false end
+    if keep ~= UI.techPanel then UI.techPanel.Visible = false end
+    if keep ~= UI.prophecyPanel then UI.prophecyPanel.Visible = false end
+    if keep ~= UI.helpPanel then UI.helpPanel.Visible = false end
+    if keep ~= UI.coachFrame then UI.coachFrame.Visible = false end
 end
 
 local function openPanel(panel)
-    if panel ~= coachFrame then coachDismissed = true end
+    if panel ~= UI.coachFrame then coachDismissed = true end
     hidePanels(panel)
     panel.Visible = true
     -- Panels are only refreshed while visible, so refresh on open.
     if latestState then
-        if panel == worldPanel then updateWorldPanel(latestState)
-        elseif panel == empirePanel then updateEmpirePanel(latestState)
-        elseif panel == techPanel then updateTechPanel(latestState)
-        elseif panel == prophecyPanel then updateMirrorPanel(latestState)
+        if panel == UI.worldPanel then updateWorldPanel(latestState)
+        elseif panel == UI.empirePanel then updateEmpirePanel(latestState)
+        elseif panel == UI.techPanel then updateTechPanel(latestState)
+        elseif panel == UI.prophecyPanel then updateMirrorPanel(latestState)
         end
     end
     refreshModal()
@@ -1347,7 +335,7 @@ end
 
 local function closeOverlay(panel)
     panel.Visible = false
-    if panel == coachFrame then coachDismissed = true end
+    if panel == UI.coachFrame then coachDismissed = true end
     refreshModal()
 end
 
@@ -1924,7 +912,7 @@ local markerCityTiles = {}
 local function refreshUnitMarkers()
     -- While a unit is armed to move, marker pills must not intercept clicks on
     -- reachable tiles under them: hide them until move mode ends.
-    local show = currentState == "Match" and hudRoot.Visible and not modalLayer.Visible and latestState ~= nil and cam ~= nil and not moveModeUid
+    local show = currentState == "Match" and UI.hudRoot.Visible and not UI.modalLayer.Visible and latestState ~= nil and cam ~= nil and not moveModeUid
     if not show then
         for _, btn in pairs(unitMarkers) do
             if btn.Visible then btn.Visible = false end
@@ -2442,7 +1430,7 @@ end
 
 local function toggleResourceSymbols()
     resourceSymbolsOn = not resourceSymbolsOn
-    resBtn.Text = resourceSymbolsOn and "RES · ON" or "RES · OFF"
+    UI.resBtn.Text = resourceSymbolsOn and "RES · ON" or "RES · OFF"
     refreshResourceSymbols()
 end
 
@@ -2503,7 +1491,7 @@ end
 
 refreshMoveHighlights = function()
     local wanted = {}
-    local active = currentState == "Match" and not modalLayer.Visible and hudRoot.Visible
+    local active = currentState == "Match" and not UI.modalLayer.Visible and UI.hudRoot.Visible
         and not movePending and moveModeUid and selectedKind == "unit" and selectedUnitUid == moveModeUid
     if active then
         local unit = unitByUid(moveModeUid)
@@ -2730,35 +1718,27 @@ local function selectAt(screenX, screenY)
 end
 
 -- ============ AP / CONTEXT BAR ============
-local function orderCount()
-    local n = 0
-    for _ in pairs(orders) do
-        n += 1
-    end
-    return n
-end
-
 
 
 local function hideContextActions()
-    actBtn1.Visible = false
-    actBtn2.Visible = false
-    actBtn3.Visible = false
-    actBtn1.Position = UDim2.new(0, 0, 0, 0)
-    actBtn1.Size = UDim2.new(0, 225, 0, 44)
-    actBtn1.TextWrapped = false
-    actBtn1.TextSize = 15
-    actBtn2.Position = UDim2.new(0, 237, 0, 0)
-    actBtn2.Size = UDim2.new(0, 225, 0, 44)
-    actBtn2.TextWrapped = false
-    actBtn2.TextSize = 15
-    actBtn3.Position = UDim2.new(0, 474, 0, 0)
-    actBtn3.Size = UDim2.new(0, 226, 0, 44)
-    actBtn3.TextWrapped = false
-    actBtn3.TextSize = 15
-    queuedBtn.Visible = false
+    UI.actBtn1.Visible = false
+    UI.actBtn2.Visible = false
+    UI.actBtn3.Visible = false
+    UI.actBtn1.Position = UDim2.new(0, 0, 0, 0)
+    UI.actBtn1.Size = UDim2.new(0, 225, 0, 44)
+    UI.actBtn1.TextWrapped = false
+    UI.actBtn1.TextSize = 15
+    UI.actBtn2.Position = UDim2.new(0, 237, 0, 0)
+    UI.actBtn2.Size = UDim2.new(0, 225, 0, 44)
+    UI.actBtn2.TextWrapped = false
+    UI.actBtn2.TextSize = 15
+    UI.actBtn3.Position = UDim2.new(0, 474, 0, 0)
+    UI.actBtn3.Size = UDim2.new(0, 226, 0, 44)
+    UI.actBtn3.TextWrapped = false
+    UI.actBtn3.TextSize = 15
+    UI.queuedBtn.Visible = false
     local defaultX = { settler = 0, scout = 237, warrior = 474 }
-    for kind, b in pairs(trainButtons) do
+    for kind, b in pairs(UI.trainButtons) do
         b.Visible = false
         b.Position = UDim2.new(0, defaultX[kind] or 0, 0, 0)
         b.Size = UDim2.new(0, 224, 0, 44)
@@ -2777,7 +1757,7 @@ local function setActionButton(button, index, text, action, enabled)
     actionSlotNames[index] = action
     button.Text = text
     button.Visible = true
-    if button == actBtn1 or button == actBtn2 then
+    if button == UI.actBtn1 or button == UI.actBtn2 then
         button.TextWrapped = false
         button.TextSize = 15
     end
@@ -2820,7 +1800,7 @@ local function fullCostText(cost)
     return table.concat(parts, " + ")
 end
 
-function refreshContext()
+local function refreshContext()
     local s = latestState
     hideContextActions()
     actionSlotNames[1] = nil
@@ -2836,8 +1816,8 @@ function refreshContext()
             end
             local defText = "DEF " .. fmt(city.defense or 0) .. "/" .. fmt(city.maxDefense or 0)
             if city.isOwn then
-                ctxTitle.Text = title .. "  ·  YOUR SETTLEMENT  ·  " .. defText
-                ctxTitle.TextColor3 = C.goldDeep
+                UI.ctxTitle.Text = title .. "  ·  YOUR SETTLEMENT  ·  " .. defText
+                UI.ctxTitle.TextColor3 = C.goldDeep
                 local sset = settlementById(city.settlementId)
                 local bl = sset and sset.barracksLevel or 0
                 local thLvl = (sset and tonumber(sset.townHallLevel)) or 1
@@ -2852,12 +1832,12 @@ function refreshContext()
                     local up = hallUpgrade
                     local label = "UPGRADE TOWN HALL L" .. tostring(up.targetLevel) .. "\n"
                         .. shortCostText(up.cost) .. "  ·  " .. tostring(up.timeText)
-                    setActionButton(actBtn1, 1, label, "upgrade", up.canAfford == true)
-                    actBtn1.TextWrapped = true
-                    actBtn1.TextSize = 14
-                    actBtn1.Size = UDim2.new(0, 166, 0, 44)
+                    setActionButton(UI.actBtn1, 1, label, "upgrade", up.canAfford == true)
+                    UI.actBtn1.TextWrapped = true
+                    UI.actBtn1.TextSize = 14
+                    UI.actBtn1.Size = UDim2.new(0, 166, 0, 44)
                 elseif hall and hall.underConstruction then
-                    ctxLine.Text = "Your Town Hall is upgrading. It will be ready in " .. timeText(hall.remaining or 0) .. "."
+                    UI.ctxLine.Text = "Your Town Hall is upgrading. It will be ready in " .. timeText(hall.remaining or 0) .. "."
                 end
                 do
                     local queueText = ""
@@ -2869,12 +1849,12 @@ function refreshContext()
                     end
                     local speedText = bl > 0 and (" Barracks L" .. tostring(bl) .. " makes training " .. tostring(math.floor(0.15 * bl * 100)) .. "% faster.") or " Tip: a Barracks makes training faster!"
                     if not (hall and hall.underConstruction) then
-                        ctxLine.Text = "Town Hall L" .. tostring(thLvl) .. " trains units - Units " .. fmt(s.units or 0) .. "/" .. fmt(dynamicCap) .. "." .. queueText .. speedText
+                        UI.ctxLine.Text = "Town Hall L" .. tostring(thLvl) .. " trains units - Units " .. fmt(s.units or 0) .. "/" .. fmt(dynamicCap) .. "." .. queueText .. speedText
                     end
                     local names = { settler = "SETTLER", scout = "SCOUT", warrior = "WARRIOR" }
                     local full = (s.units or 0) + (s.queuedUnits or 0) >= dynamicCap
                     local compactX = { settler = 176, scout = 352, warrior = 528 }
-                    for kind, button in pairs(trainButtons) do
+                    for kind, button in pairs(UI.trainButtons) do
                         local cost = s.costs and s.costs[kind]
                         if cost then
                             local afford = (s.food or 0) >= cost.food and (s.production or 0) >= cost.prod and not full
@@ -2892,21 +1872,21 @@ function refreshContext()
                 end
                 local claimCount = tonumber(city.claimCount) or 0
                 local claimCap = tonumber(city.claimCap) or 0
-                ctxLine.Text = ctxLine.Text .. " Land " .. fmt(claimCount) .. "/" .. fmt(claimCap) .. ". Next tile in " .. timeText(city.nextExpandIn or 0) .. "."
+                UI.ctxLine.Text = UI.ctxLine.Text .. " Land " .. fmt(claimCount) .. "/" .. fmt(claimCap) .. ". Next tile in " .. timeText(city.nextExpandIn or 0) .. "."
                 if claimCount < claimCap then
-                    setActionButton(actBtn2, 2, "EXPAND NOW · " .. fmt(city.expandCost or 0) .. "G", "expand", city.canBuyExpand == true)
+                    setActionButton(UI.actBtn2, 2, "EXPAND NOW · " .. fmt(city.expandCost or 0) .. "G", "expand", city.canBuyExpand == true)
                 end
             elseif city.isNeutral then
-                ctxTitle.Text = title .. "  ·  FREE CITY  ·  " .. defText
-                ctxTitle.TextColor3 = C.textDark
-                ctxLine.Text = "Free city - it grows, builds and trains guards on its own. Bring a Warrior next to it and use ATTACK to lower its defense to 0, then capture it (with its buildings!)."
+                UI.ctxTitle.Text = title .. "  ·  FREE CITY  ·  " .. defText
+                UI.ctxTitle.TextColor3 = C.textDark
+                UI.ctxLine.Text = "Free city - it grows, builds and trains guards on its own. Bring a Warrior next to it and use ATTACK to lower its defense to 0, then capture it (with its buildings!)."
             else
-                ctxTitle.Text = title .. "  ·  " .. string.upper(tostring(city.ownerName or "RIVAL")) .. " CITY  ·  " .. defText
-                ctxTitle.TextColor3 = C.bad
+                UI.ctxTitle.Text = title .. "  ·  " .. string.upper(tostring(city.ownerName or "RIVAL")) .. " CITY  ·  " .. defText
+                UI.ctxTitle.TextColor3 = C.bad
                 if city.shielded then
-                    ctxLine.Text = "This city is shielded for 24 hours. It cannot be attacked right now."
+                    UI.ctxLine.Text = "This city is shielded for 24 hours. It cannot be attacked right now."
                 else
-                    ctxLine.Text = "Rival city. Bring a Warrior next to it and use ATTACK. Only your own cities can train units."
+                    UI.ctxLine.Text = "Rival city. Bring a Warrior next to it and use ATTACK. Only your own cities can train units."
                 end
             end
             return
@@ -2920,16 +1900,16 @@ function refreshContext()
             local resStr = part and tostring(part:GetAttribute("Resources") or part:GetAttribute("Resource") or "") or ""
             local resName = resourceText(resStr, true)
             if not exploredTiles[selectedTileKey] then
-                ctxTitle.Text = "UNEXPLORED TERRITORY"
-                ctxTitle.TextColor3 = C.textMuted
-                ctxLine.Text = "Move a unit here to reveal this part of the map."
+                UI.ctxTitle.Text = "UNEXPLORED TERRITORY"
+                UI.ctxTitle.TextColor3 = C.textMuted
+                UI.ctxLine.Text = "Move a unit here to reveal this part of the map."
             else
-                ctxTitle.Text = "TILE  ·  " .. resName
-                ctxTitle.TextColor3 = C.goldDeep
+                UI.ctxTitle.Text = "TILE  ·  " .. resName
+                UI.ctxTitle.TextColor3 = C.goldDeep
                 local boost = resName ~= "None"
                     and ("Matching " .. resourceText(resStr, false, "/") .. " buildings get +25% output here.")
                     or "No resource bonus on this tile."
-                ctxLine.Text = boost .. "\nThis tile is not part of your kingdom yet. Found a settlement nearby to claim it."
+                UI.ctxLine.Text = boost .. "\nThis tile is not part of your kingdom yet. Found a settlement nearby to claim it."
             end
             return
         end
@@ -2948,22 +1928,22 @@ function refreshContext()
         local b = buildingByTileKey(selectedTileKey)
         if b then
             if b.underConstruction then
-                ctxTitle.Text = string.upper(tostring(b.name)) .. "  ·  UNDER CONSTRUCTION"
-                ctxTitle.TextColor3 = C.goldDeep
-                ctxLine.Text = "This will be ready in " .. timeText(b.remaining or 0) .. ". Your settlement can only build one thing at a time." .. yieldText
+                UI.ctxTitle.Text = string.upper(tostring(b.name)) .. "  ·  UNDER CONSTRUCTION"
+                UI.ctxTitle.TextColor3 = C.goldDeep
+                UI.ctxLine.Text = "This will be ready in " .. timeText(b.remaining or 0) .. ". Your settlement can only build one thing at a time." .. yieldText
                 return
             end
             local dmgText = b.damaged and ("\nDamaged: working at 50% for " .. timeText(math.max(0, (b.damagedUntil or 0) - os.time())) .. ".") or ""
-            ctxTitle.Text = tostring(b.name or "Building") .. " · Level " .. tostring(b.level) .. "/" .. tostring(b.maxLevel or 3)
-            ctxTitle.TextColor3 = C.goldDeep
-            ctxLine.Text = tostring(b.desc or "") .. "\nCurrent output: " .. tostring(b.outputText or "") .. (b.matchesTile and " (tile match bonus included)" or "") .. "." .. dmgText .. yieldText
+            UI.ctxTitle.Text = tostring(b.name or "Building") .. " · Level " .. tostring(b.level) .. "/" .. tostring(b.maxLevel or 3)
+            UI.ctxTitle.TextColor3 = C.goldDeep
+            UI.ctxLine.Text = tostring(b.desc or "") .. "\nCurrent output: " .. tostring(b.outputText or "") .. (b.matchesTile and " (tile match bonus included)" or "") .. "." .. dmgText .. yieldText
             if b.upgrade then
                 local up = b.upgrade
                 local label = "UPGRADE TO L" .. tostring(up.targetLevel) .. "\n"
                     .. shortCostText(up.cost) .. "  ·  " .. tostring(up.timeText)
-                setActionButton(actBtn1, 1, label, "upgrade", up.canAfford == true)
-                actBtn1.TextWrapped = true
-                actBtn1.TextSize = 15
+                setActionButton(UI.actBtn1, 1, label, "upgrade", up.canAfford == true)
+                UI.actBtn1.TextWrapped = true
+                UI.actBtn1.TextSize = 15
             end
             return
         end
@@ -2971,92 +1951,92 @@ function refreshContext()
             local sset = settlementById(tile.settlementId)
             local job = sset and sset.buildJob
             local nm = (job and job.name) or tile.constructionType or "Building"
-            ctxTitle.Text = string.upper(tostring(nm)) .. "  ·  UNDER CONSTRUCTION"
-            ctxTitle.TextColor3 = C.goldDeep
-            ctxLine.Text = "This will be ready in " .. timeText(job and job.remaining or 0) .. ". Your settlement can only build one thing at a time." .. yieldText
+            UI.ctxTitle.Text = string.upper(tostring(nm)) .. "  ·  UNDER CONSTRUCTION"
+            UI.ctxTitle.TextColor3 = C.goldDeep
+            UI.ctxLine.Text = "This will be ready in " .. timeText(job and job.remaining or 0) .. ". Your settlement can only build one thing at a time." .. yieldText
             return
         end
-        ctxTitle.Text = "EMPTY TILE  ·  " .. resourceText(tile.resources or tile.resource, true)
+        UI.ctxTitle.Text = "EMPTY TILE  ·  " .. resourceText(tile.resources or tile.resource, true)
             .. (#splitResources(tile.resources or tile.resource) > 1 and " RESOURCES" or " RESOURCE")
-        ctxTitle.TextColor3 = C.goldDeep
-        ctxLine.Text = "You can build a Farm, Workshop, Market, Barracks, Library, Storehouse or Watchtower here.\nMatching tiles give +25% output." .. yieldText
-        setActionButton(actBtn1, 1, "BUILD HERE", "build", true)
+        UI.ctxTitle.TextColor3 = C.goldDeep
+        UI.ctxLine.Text = "You can build a Farm, Workshop, Market, Barracks, Library, Storehouse or Watchtower here.\nMatching tiles give +25% output." .. yieldText
+        setActionButton(UI.actBtn1, 1, "BUILD HERE", "build", true)
         return
     end
 
     if selectedKind == "unit" and selectedUnitUid then
         local unit = unitByUid(selectedUnitUid)
         if not unit then
-            ctxTitle.Text = "UNIT"
-            ctxTitle.TextColor3 = C.bad
-            ctxLine.Text = "This unit is no longer on the map."
+            UI.ctxTitle.Text = "UNIT"
+            UI.ctxTitle.TextColor3 = C.bad
+            UI.ctxLine.Text = "This unit is no longer on the map."
             return
         end
         if not unit.own then
-            ctxTitle.Text = string.upper(tostring(unit.kind or "UNIT")) .. "  ·  " .. string.upper(tostring(unit.ownerName or "RIVAL")) .. "  ·  HP " .. fmt(unit.hp) .. "/" .. fmt(unit.maxHp)
-            ctxTitle.TextColor3 = C.bad
-            ctxLine.Text = "This unit belongs to a rival. You can only give orders to your own units."
+            UI.ctxTitle.Text = string.upper(tostring(unit.kind or "UNIT")) .. "  ·  " .. string.upper(tostring(unit.ownerName or "RIVAL")) .. "  ·  HP " .. fmt(unit.hp) .. "/" .. fmt(unit.maxHp)
+            UI.ctxTitle.TextColor3 = C.bad
+            UI.ctxLine.Text = "This unit belongs to a rival. You can only give orders to your own units."
             return
         end
         local kindName = string.upper(tostring(unit.kind or "UNIT"))
         local rest = tonumber(unit.restLeft) or 0
         local ready = rest <= 0
-        ctxTitle.Text = kindName .. "  ·  HP " .. fmt(unit.hp) .. "/" .. fmt(unit.maxHp) .. "  ·  " .. fmt(unit.moves or 0) .. " MOVES"
+        UI.ctxTitle.Text = kindName .. "  ·  HP " .. fmt(unit.hp) .. "/" .. fmt(unit.maxHp) .. "  ·  " .. fmt(unit.moves or 0) .. " MOVES"
             .. (ready and "" or ("  ·  READY IN " .. tostring(math.ceil(rest)) .. "s"))
-        ctxTitle.TextColor3 = C.goldDeep
+        UI.ctxTitle.TextColor3 = C.goldDeep
         if unit.kind == "settler" then
             if unit.canSettleHere then
-                ctxLine.Text = "You can found a new settlement on this tile."
-                setActionButton(actBtn1, 1, ready and "SETTLE" or ("READY IN " .. tostring(math.ceil(rest)) .. "s"), "settle", ready)
+                UI.ctxLine.Text = "You can found a new settlement on this tile."
+                setActionButton(UI.actBtn1, 1, ready and "SETTLE" or ("READY IN " .. tostring(math.ceil(rest)) .. "s"), "settle", ready)
             else
-                ctxLine.Text = "You cannot settle here. This tile is too close to a city or blocked. Move to a clearer tile first."
-                setActionButton(actBtn1, 1, "CANNOT SETTLE HERE", "settle", false)
+                UI.ctxLine.Text = "You cannot settle here. This tile is too close to a city or blocked. Move to a clearer tile first."
+                setActionButton(UI.actBtn1, 1, "CANNOT SETTLE HERE", "settle", false)
             end
         elseif unit.kind == "scout" then
-            ctxLine.Text = "Tap a highlighted tile to move. Scouts can see 3 tiles around them and open chests they land on. Scouts cannot fight."
+            UI.ctxLine.Text = "Tap a highlighted tile to move. Scouts can see 3 tiles around them and open chests they land on. Scouts cannot fight."
         elseif unit.kind == "warrior" then
             if unit.attackTarget then
-                ctxLine.Text = "An enemy is right next to you. Use ATTACK to strike it. Cities are captured when their defense reaches 0."
-                setActionButton(actBtn1, 1, ready and "ATTACK" or ("READY IN " .. tostring(math.ceil(rest)) .. "s"), "combat", ready)
+                UI.ctxLine.Text = "An enemy is right next to you. Use ATTACK to strike it. Cities are captured when their defense reaches 0."
+                setActionButton(UI.actBtn1, 1, ready and "ATTACK" or ("READY IN " .. tostring(math.ceil(rest)) .. "s"), "combat", ready)
             else
-                ctxLine.Text = "Tap a highlighted tile to move. ATTACK becomes available when you are next to an enemy."
-                setActionButton(actBtn1, 1, "MOVE NEXT TO A TARGET", "combat", false)
+                UI.ctxLine.Text = "Tap a highlighted tile to move. ATTACK becomes available when you are next to an enemy."
+                setActionButton(UI.actBtn1, 1, "MOVE NEXT TO A TARGET", "combat", false)
             end
         else
-            ctxLine.Text = "This unit has no available actions."
+            UI.ctxLine.Text = "This unit has no available actions."
         end
         if movePending then
-            setActionButton(actBtn3, 3, "MOVING...", "move", false)
+            setActionButton(UI.actBtn3, 3, "MOVING...", "move", false)
         elseif moveModeUid == unit.uid then
-            ctxLine.Text = "Tap a highlighted tile to move up to " .. fmt(unit.moves or 0) .. " tiles."
-            setActionButton(actBtn3, 3, "CANCEL MOVE", "move", true)
+            UI.ctxLine.Text = "Tap a highlighted tile to move up to " .. fmt(unit.moves or 0) .. " tiles."
+            setActionButton(UI.actBtn3, 3, "CANCEL MOVE", "move", true)
         else
-            setActionButton(actBtn3, 3, "MOVE", "move", ready)
+            setActionButton(UI.actBtn3, 3, "MOVE", "move", ready)
         end
-        ctxLine.Text = ctxLine.Text .. "\nTile " .. tostring(unit.tileKey) .. "."
+        UI.ctxLine.Text = UI.ctxLine.Text .. "\nTile " .. tostring(unit.tileKey) .. "."
         return
     end
 
-    ctxTitle.Text = "COMMAND"
-    ctxTitle.TextColor3 = C.goldDeep
-    ctxLine.Text = "Tap your land to build or upgrade. Tap your settlement to train units. Tap a unit to move it."
+    UI.ctxTitle.Text = "COMMAND"
+    UI.ctxTitle.TextColor3 = C.goldDeep
+    UI.ctxLine.Text = "Tap your land to build or upgrade. Tap your settlement to train units. Tap a unit to move it."
 end
 
 -- ============ BUILD PANEL ============
 local function refreshBuildPanel()
     local s = latestState
-    local tileKey = buildPanel:GetAttribute("TileKey")
+    local tileKey = UI.buildPanel:GetAttribute("TileKey")
     if not s or not tileKey then return end
     local tile = tileByKey(tileKey)
     local resStr = tile and tostring(tile.resources or tile.resource or "") or ""
     local resName = resourceText(resStr, true)
-    buildHeaderRight.Text = "TILE " .. resName
-    buildSubLabel.Text = "Tile " .. tostring(tileKey) .. "  ·  " .. (resName ~= "None" and ("Matching " .. resourceText(resStr, false, "/") .. " buildings get +25% output.") or "No resource bonus on this tile.")
+    UI.buildHeaderRight.Text = "TILE " .. resName
+    UI.buildSubLabel.Text = "Tile " .. tostring(tileKey) .. "  ·  " .. (resName ~= "None" and ("Matching " .. resourceText(resStr, false, "/") .. " buildings get +25% output.") or "No resource bonus on this tile.")
     local options = {}
     for _, o in ipairs(s.buildOptions or {}) do
         options[o.type] = o
     end
-    for _, row in ipairs(buildRows) do
+    for _, row in ipairs(UI.buildRows) do
         local o = options[row.type]
         if o then
             local copies = tonumber(o.ownedCount) or 0
@@ -3085,16 +2065,16 @@ local function refreshBuildPanel()
     end
 end
 
-function openBuildPanel(tileKey)
+local function openBuildPanel(tileKey)
     if not latestState or not tileKey then return end
-    buildPanel:SetAttribute("TileKey", tileKey)
+    UI.buildPanel:SetAttribute("TileKey", tileKey)
     refreshBuildPanel()
-    openPanel(buildPanel)
+    openPanel(UI.buildPanel)
 end
 
-function requestBuildFromPanel(btype)
+local function requestBuildFromPanel(btype)
     local state = latestState
-    local tileKey = buildPanel:GetAttribute("TileKey")
+    local tileKey = UI.buildPanel:GetAttribute("TileKey")
     if not state or not tileKey then return end
     local option = nil
     for _, o in ipairs(state.buildOptions or {}) do
@@ -3105,7 +2085,7 @@ function requestBuildFromPanel(btype)
         return
     end
     buildEvent:FireServer("build", tileKey, btype)
-    closeOverlay(buildPanel)
+    closeOverlay(UI.buildPanel)
 end
 
 -- ============ LOBBY ============
@@ -3286,17 +2266,17 @@ local function updateMatch(s)
             break
         end
     end
-    techBtn.BackgroundColor3 = anyAffordable and C.gold or C.navy
-    techBtn.TextColor3 = anyAffordable and C.navyDark or C.gold
-    techBtn.Text = "UPGRADES"
-    prophecyBtn.Text = "MIRROR " .. fmt(s.tokens or 0)
+    UI.techBtn.BackgroundColor3 = anyAffordable and C.gold or C.navy
+    UI.techBtn.TextColor3 = anyAffordable and C.navyDark or C.gold
+    UI.techBtn.Text = "UPGRADES"
+    UI.prophecyBtn.Text = "MIRROR " .. fmt(s.tokens or 0)
 
     updateSpyMarkers(s.spy == true)
-    if worldPanel.Visible then updateWorldPanel(s) end
-    if empirePanel.Visible then updateEmpirePanel(s) end
-    if techPanel.Visible then updateTechPanel(s) end
-    if prophecyPanel.Visible then updateMirrorPanel(s) end
-    if buildPanel.Visible then refreshBuildPanel() end
+    if UI.worldPanel.Visible then updateWorldPanel(s) end
+    if UI.empirePanel.Visible then updateEmpirePanel(s) end
+    if UI.techPanel.Visible then updateTechPanel(s) end
+    if UI.prophecyPanel.Visible then updateMirrorPanel(s) end
+    if UI.buildPanel.Visible then refreshBuildPanel() end
     refreshContext()
     updateSelectionBox()
 
@@ -3307,22 +2287,22 @@ local function updateMatch(s)
     end
 end
 
-function updateWorldPanel(s)
+local function updateWorldPanel(s)
     if not s then return end
     local y = s.yields or {}
     local names = {}
     for _, sset in ipairs(s.settlements or {}) do
         table.insert(names, (sset.isCapital and "★ " or "") .. tostring(sset.name))
     end
-    worldKingdomLabel.Text = fmt(s.settlementCount or s.cities or 0) .. "/" .. fmt(s.maxSettlements or 3) .. " settlements · "
+    UI.worldKingdomLabel.Text = fmt(s.settlementCount or s.cities or 0) .. "/" .. fmt(s.maxSettlements or 3) .. " settlements · "
         .. fmt(s.tiles or 0) .. " tiles · " .. fmt(s.techCount or 0) .. "/" .. fmt(s.techMax or 9) .. " upgrades"
         .. (#names > 0 and ("\n" .. table.concat(names, ", ")) or "\nNo settlements yet - move a Settler and tap SETTLE.")
     if s.shielded then
-        worldShieldLabel.Text = "Active for " .. timeText(s.shieldLeft or 0) .. ". Rivals cannot attack you. Attacking breaks your shield."
+        UI.worldShieldLabel.Text = "Active for " .. timeText(s.shieldLeft or 0) .. ". Rivals cannot attack you. Attacking breaks your shield."
     else
-        worldShieldLabel.Text = "Off - rivals can attack your cities. Leaving the world starts a 24h shield."
+        UI.worldShieldLabel.Text = "Off - rivals can attack your cities. Leaving the world starts a 24h shield."
     end
-    worldIncomeLabel.Text = "Food +" .. rateText(y.food) .. "/min · Production +" .. rateText(y.production) .. "/min\n"
+    UI.worldIncomeLabel.Text = "Food +" .. rateText(y.food) .. "/min · Production +" .. rateText(y.production) .. "/min\n"
         .. "Gold +" .. rateText(y.gold) .. "/min · Research +" .. rateText(y.research) .. "/min\n"
         .. "Storage cap " .. fmt(s.storageCap or 400) .. " each"
     local timerParts = {}
@@ -3338,44 +2318,44 @@ function updateWorldPanel(s)
             table.insert(timerParts, tostring(sset.name) .. ": training " .. tostring(q.name) .. " in " .. timeText(q.remaining or 0))
         end
     end
-    worldTimersLabel.Text = #timerParts > 0 and table.concat(timerParts, " · ") or "Nothing building right now."
+    UI.worldTimersLabel.Text = #timerParts > 0 and table.concat(timerParts, " · ") or "Nothing building right now."
     local lines = {}
     for _, r in ipairs(s.rivals or {}) do
         local status = r.offline and "offline · shielded" or (r.shielded and "shielded" or "online")
         table.insert(lines, tostring(r.name) .. " - " .. fmt(r.cities) .. " settlements [" .. status .. "]")
     end
-    worldRivalsLabel.Text = #lines > 0 and table.concat(lines, "\n") or "No rival kingdoms here yet."
+    UI.worldRivalsLabel.Text = #lines > 0 and table.concat(lines, "\n") or "No rival kingdoms here yet."
 end
 
-function updateEmpirePanel(s)
+local function updateEmpirePanel(s)
     if not s then return end
     local y = s.yields or {}
-    empireFood.Text = "Food " .. fmt(s.food) .. "  ·  +" .. rateText(y.food) .. "/min"
-    empireProd.Text = "Production " .. fmt(s.production) .. "  ·  +" .. rateText(y.production) .. "/min"
-    empireGold.Text = "Gold " .. fmt(s.gold) .. "  ·  +" .. rateText(y.gold) .. "/min"
-    empireResearch.Text = "Research " .. fmt(s.researchPoints or 0) .. "  ·  +" .. rateText(y.research) .. "/min"
-    empireStorage.Text = "Storage cap " .. fmt(s.storageCap or 400) .. " each"
-    empireMintBtn.Text = "MINT 10 GOLD -> 5 COINS"
+    UI.empireFood.Text = "Food " .. fmt(s.food) .. "  ·  +" .. rateText(y.food) .. "/min"
+    UI.empireProd.Text = "Production " .. fmt(s.production) .. "  ·  +" .. rateText(y.production) .. "/min"
+    UI.empireGold.Text = "Gold " .. fmt(s.gold) .. "  ·  +" .. rateText(y.gold) .. "/min"
+    UI.empireResearch.Text = "Research " .. fmt(s.researchPoints or 0) .. "  ·  +" .. rateText(y.research) .. "/min"
+    UI.empireStorage.Text = "Storage cap " .. fmt(s.storageCap or 400) .. " each"
+    UI.empireMintBtn.Text = "MINT 10 GOLD -> 5 COINS"
     local energy = s.energy or 0
     local energyMax = s.energyMax or 100
-    empireEnergyTop.Text = "ENERGY " .. fmt(energy) .. "/" .. fmt(energyMax)
-    empireEnergyFill.Size = UDim2.new(math.clamp(energy / math.max(1, energyMax), 0, 1), 0, 1, 0)
+    UI.empireEnergyTop.Text = "ENERGY " .. fmt(energy) .. "/" .. fmt(energyMax)
+    UI.empireEnergyFill.Size = UDim2.new(math.clamp(energy / math.max(1, energyMax), 0, 1), 0, 1, 0)
     local legacy = tonumber(s.legacyPoints) or 0
     local prestigeGain = tonumber(s.prestigeGain) or 0
-    if empireLegacyBtn and not prestigeArmed then
+    if UI.empireLegacyBtn and not prestigeArmed then
         if prestigeGain > 0 then
-            empireLegacyBtn.Text = "PRESTIGE · +" .. prestigeGain .. " LEGACY"
-            empireLegacyBtn.Active = true
-            empireLegacyBtn.AutoButtonColor = true
+            UI.empireLegacyBtn.Text = "PRESTIGE · +" .. prestigeGain .. " LEGACY"
+            UI.empireLegacyBtn.Active = true
+            UI.empireLegacyBtn.AutoButtonColor = true
         else
-            empireLegacyBtn.Text = "PRESTIGE · NEED " .. fmt(s.prestigeMin or 500) .. " GOLD EARNED"
-            empireLegacyBtn.Active = false
-            empireLegacyBtn.AutoButtonColor = false
+            UI.empireLegacyBtn.Text = "PRESTIGE · NEED " .. fmt(s.prestigeMin or 500) .. " GOLD EARNED"
+            UI.empireLegacyBtn.Active = false
+            UI.empireLegacyBtn.AutoButtonColor = false
         end
     end
-    empirePrestigeHint.Text = "Legacy " .. fmt(legacy) .. " · income x" .. string.format("%.2f", tonumber(s.legacyMult) or 1)
+    UI.empirePrestigeHint.Text = "Legacy " .. fmt(legacy) .. " · income x" .. string.format("%.2f", tonumber(s.legacyMult) or 1)
         .. ". Prestige restarts your kingdom stronger."
-    for i, card in ipairs(empireCards) do
+    for i, card in ipairs(UI.empireCards) do
         local c = s.chars and s.chars[i] or nil
         if c and not c.empty then
             card.name.Text = tostring(c.name)
@@ -3415,16 +2395,16 @@ function updateEmpirePanel(s)
     end
 end
 
-function refreshTechSelection()
+local function refreshTechSelection()
     if latestState then updateTechPanel(latestState) end
 end
 
-function updateTechPanel(s)
+local function updateTechPanel(s)
     if not s or not s.techs or not techTree then return end
     local y = s.yields or {}
     local rp = math.floor(tonumber(s.researchPoints) or 0)
     local rate = tonumber(y.research) or 0
-    techCountLabel.Text = fmt(rp) .. " RP  ·  +" .. rateText(rate) .. " RP/min"
+    UI.techCountLabel.Text = fmt(rp) .. " RP  ·  +" .. rateText(rate) .. " RP/min"
     local byId = {}
     for _, t in ipairs(s.techs) do byId[t.id] = t end
 
@@ -3560,10 +2540,10 @@ function updateTechPanel(s)
         local cost = math.max(1, tonumber(sel.required) or 1)
         local nextT = selNode.tier < #chain and byId[chain[selNode.tier + 1]] or nil
         local prevT = selNode.tier > 1 and byId[chain[selNode.tier - 1]] or nil
-        techDetailStroke.Color = laneUI.accent
-        techDetailKicker.Text = string.upper(laneUI.title) .. " TREE  ·  TIER " .. tostring(selNode.tier) .. " OF 3"
-        techDetailKicker.TextColor3 = laneUI.accent
-        techDetailName.Text = tostring(sel.name or "Upgrade")
+        UI.techDetailStroke.Color = laneUI.accent
+        UI.techDetailKicker.Text = string.upper(laneUI.title) .. " TREE  ·  TIER " .. tostring(selNode.tier) .. " OF 3"
+        UI.techDetailKicker.TextColor3 = laneUI.accent
+        UI.techDetailName.Text = tostring(sel.name or "Upgrade")
         local desc = tostring(sel.desc or "")
         if sel.done then
             if nextT then
@@ -3577,8 +2557,8 @@ function updateTechPanel(s)
         else
             desc = desc .. "\nLocked. Buy " .. tostring(prevT and prevT.name or "the previous tier") .. " first."
         end
-        techDetailDesc.Text = desc
-        local btn = techDetailBtn
+        UI.techDetailDesc.Text = desc
+        local btn = UI.techDetailBtn
         techTree.buyReady = false
         if sel.done then
             btn.Text = nextT and "OWNED ✓" or "BRANCH MAXED ✓"
@@ -3586,16 +2566,16 @@ function updateTechPanel(s)
             btn.TextColor3 = C.goodLight
             btn.Active = false
             btn.AutoButtonColor = false
-            techDetailCost.TextColor3 = C.gold
-            techDetailCost.Text = nextT and ("Next: " .. tostring(nextT.name) .. " · " .. fmt(nextT.required or 0) .. " RP") or "All tiers in this branch are owned"
+            UI.techDetailCost.TextColor3 = C.gold
+            UI.techDetailCost.Text = nextT and ("Next: " .. tostring(nextT.name) .. " · " .. fmt(nextT.required or 0) .. " RP") or "All tiers in this branch are owned"
         elseif not sel.unlocked then
             btn.Text = "LOCKED"
             btn.BackgroundColor3 = C.navyDark
             btn.TextColor3 = C.textLightMuted
             btn.Active = false
             btn.AutoButtonColor = false
-            techDetailCost.TextColor3 = C.textLightMuted
-            techDetailCost.Text = "Buy " .. tostring(prevT and prevT.name or "the previous tier") .. " first"
+            UI.techDetailCost.TextColor3 = C.textLightMuted
+            UI.techDetailCost.Text = "Buy " .. tostring(prevT and prevT.name or "the previous tier") .. " first"
         elseif rp >= cost then
             btn.Text = "UPGRADE · " .. fmt(cost) .. " RP"
             btn.BackgroundColor3 = C.gold
@@ -3603,30 +2583,30 @@ function updateTechPanel(s)
             btn.Active = true
             btn.AutoButtonColor = true
             techTree.buyReady = true
-            techDetailCost.TextColor3 = C.gold
-            techDetailCost.Text = "You have " .. fmt(rp) .. " RP  ·  You can afford this"
+            UI.techDetailCost.TextColor3 = C.gold
+            UI.techDetailCost.Text = "You have " .. fmt(rp) .. " RP  ·  You can afford this"
         else
             btn.Text = "NEED " .. fmt(cost) .. " RP · HAVE " .. fmt(rp)
             btn.BackgroundColor3 = C.navyDark
             btn.TextColor3 = C.textLight
             btn.Active = false
             btn.AutoButtonColor = false
-            techDetailCost.TextColor3 = C.textLight
-            techDetailCost.Text = "You have " .. fmt(rp) .. " RP  ·  " .. fmt(math.max(0, cost - rp)) .. " more RP needed"
+            UI.techDetailCost.TextColor3 = C.textLight
+            UI.techDetailCost.Text = "You have " .. fmt(rp) .. " RP  ·  " .. fmt(math.max(0, cost - rp)) .. " more RP needed"
         end
     end
 
-    techRateLabel.Text = "Income: +" .. rateText(rate) .. " RP/min (passive income + Libraries)  ·  You have " .. fmt(rp) .. " RP"
-    if techBtn then
-        techBtn.BackgroundColor3 = anyAffordable and C.gold or C.navy
-        techBtn.TextColor3 = anyAffordable and C.navyDark or C.gold
-        techBtn.Text = "UPGRADES"
+    UI.techRateLabel.Text = "Income: +" .. rateText(rate) .. " RP/min (passive income + Libraries)  ·  You have " .. fmt(rp) .. " RP"
+    if UI.techBtn then
+        UI.techBtn.BackgroundColor3 = anyAffordable and C.gold or C.navy
+        UI.techBtn.TextColor3 = anyAffordable and C.navyDark or C.gold
+        UI.techBtn.Text = "UPGRADES"
     end
 end
 
-function updateMirrorPanel(s)
+local function updateMirrorPanel(s)
     if not s then return end
-    tokenLabel.Text = fmt(s.tokens or 0) .. " TOKENS"
+    UI.tokenLabel.Text = fmt(s.tokens or 0) .. " TOKENS"
     local m = s.mirror or {}
     local midCost = m.midCost or 20
     local endCost = m.endgameCost or 40
@@ -3640,8 +2620,8 @@ function updateMirrorPanel(s)
         if cd > 0 then return prefix .. " REOPENS IN " .. timeText(cd) end
         return "PULL · " .. fmt(cost)
     end
-    midBtn.Text = label("MID", midFilled, midCd, midCost)
-    endgameBtn.Text = label("ENDGAME", endFilled, endCd, endCost)
+    UI.midBtn.Text = label("MID", midFilled, midCd, midCost)
+    UI.endgameBtn.Text = label("ENDGAME", endFilled, endCd, endCost)
     local function styleBtn(b, disabled, enough)
         if disabled or not enough then
             b.BackgroundColor3 = C.paperDarker
@@ -3655,8 +2635,8 @@ function updateMirrorPanel(s)
             b.AutoButtonColor = true
         end
     end
-    styleBtn(midBtn, midFilled or midCd > 0, tokens >= midCost)
-    styleBtn(endgameBtn, endFilled or endCd > 0, tokens >= endCost)
+    styleBtn(UI.midBtn, midFilled or midCd > 0, tokens >= midCost)
+    styleBtn(UI.endgameBtn, endFilled or endCd > 0, tokens >= endCost)
     local lines = {}
     for _, c in ipairs(s.chars or {}) do
         local slotName = c.slot == "starter" and "★" or (c.slot == "mid" and "Mid" or "Endgame")
@@ -3667,7 +2647,7 @@ function updateMirrorPanel(s)
             table.insert(lines, "    " .. tostring(c.ultimate) .. " (" .. fmt(c.cost) .. " Energy): " .. tostring(c.ultimateDesc))
         end
     end
-    mirrorCharsLabel.Text = table.concat(lines, "\n")
+    UI.mirrorCharsLabel.Text = table.concat(lines, "\n")
 end
 
 -- ============ FEEDBACK / BANNERS ============
@@ -3675,23 +2655,23 @@ local function showRevealToast(res)
     toastToken += 1
     local myToken = toastToken
     local col = RARITY_DARK[res.rarity] or C.textDark
-    revealName.Text = tostring(res.name)
-    revealName.TextColor3 = col
-    revealRarity.Text = string.upper(tostring(res.rarity)) .. "  ·  " .. (res.slot == "mid" and "MID" or "ENDGAME") .. " SLOT"
-    revealRarity.TextColor3 = col
-    revealPassive.Text = "Passive: " .. tostring(res.passive)
-    revealUlt.Text = tostring(res.ultimate) .. " (" .. fmt(res.energyCost) .. " Energy) - " .. tostring(res.ultimateDesc)
-    revealToast.Visible = true
+    UI.revealName.Text = tostring(res.name)
+    UI.revealName.TextColor3 = col
+    UI.revealRarity.Text = string.upper(tostring(res.rarity)) .. "  ·  " .. (res.slot == "mid" and "MID" or "ENDGAME") .. " SLOT"
+    UI.revealRarity.TextColor3 = col
+    UI.revealPassive.Text = "Passive: " .. tostring(res.passive)
+    UI.revealUlt.Text = tostring(res.ultimate) .. " (" .. fmt(res.energyCost) .. " Energy) - " .. tostring(res.ultimateDesc)
+    UI.revealToast.Visible = true
     task.delay(4, function()
-        if toastToken == myToken then revealToast.Visible = false end
+        if toastToken == myToken then UI.revealToast.Visible = false end
     end)
 end
 
 local function showUltimateBanner(text)
     bannerToken += 1
     local myToken = bannerToken
-    ultimateBanner.Text = tostring(text)
-    ultimateBanner.Visible = true
+    UI.ultimateBanner.Text = tostring(text)
+    UI.ultimateBanner.Visible = true
     if cam then cam:SetAttribute("ShakeUntil", os.clock() + 0.3) end
     local char = player.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -3713,7 +2693,7 @@ local function showUltimateBanner(text)
     pe:Emit(36)
     task.delay(1, function() burst:Destroy() end)
     task.delay(1.8, function()
-        if bannerToken == myToken then ultimateBanner.Visible = false end
+        if bannerToken == myToken then UI.ultimateBanner.Visible = false end
     end)
 end
 
@@ -3726,15 +2706,15 @@ local function showLobby()
     researchOrders = 0
     selectionBox.Adornee = nil
     lobby.Visible = true
-    matchFrame.Visible = false
-    hudRoot.Visible = true
-    restoreBtn.Visible = false
+    UI.matchFrame.Visible = false
+    UI.hudRoot.Visible = true
+    UI.restoreBtn.Visible = false
     hidePanels(nil)
     refreshModal()
     if cam then cam:SetAttribute("LobbyView", true) end
     updateSpyMarkers(false)
-    feedbackLabel.Visible = false
-    revealToast.Visible = false
+    UI.feedbackLabel.Visible = false
+    UI.revealToast.Visible = false
 end
 
 local function showMatch()
@@ -3745,15 +2725,15 @@ local function showMatch()
     selectedKind, selectedCityId, selectedUnitUid, selectedTileKey = nil, nil, nil, nil
     selectionBox.Adornee = nil
     lobby.Visible = false
-    matchFrame.Visible = true
-    hudRoot.Visible = true
-    restoreBtn.Visible = false
+    UI.matchFrame.Visible = true
+    UI.hudRoot.Visible = true
+    UI.restoreBtn.Visible = false
     hidePanels(nil)
     refreshModal()
     if cam then
         cam:SetAttribute("LobbyView", false)
         cam:SetAttribute("CameraMode", "Strategy")
-        if camBtn then camBtn.Text = "CAM · ISO" end
+        if UI.camBtn then UI.camBtn.Text = "CAM · ISO" end
     end
     turnEndsClock = os.clock() + (TICK_LENGTH or 40)
     refreshContext()
@@ -3762,7 +2742,7 @@ local function showMatch()
         if not coachDismissed then
             coachStep = 1
             updateCoach()
-            coachFrame.Visible = true
+            UI.coachFrame.Visible = true
             refreshModal()
         end
     end
@@ -3810,18 +2790,18 @@ local function doProphecy(tier)
         return prophecyFn:InvokeServer(tier)
     end)
     if not ok or not res then
-        prophecyNotice.Text = "The Mirror is silent."
+        UI.prophecyNotice.Text = "The Mirror is silent."
         return
     end
     if res.ok then
         if res.duplicate then
-            prophecyNotice.Text = "Duplicate " .. tostring(res.name) .. "  -  refunded " .. fmt(res.refund) .. " tokens, +10 Energy"
+            UI.prophecyNotice.Text = "Duplicate " .. tostring(res.name) .. "  -  refunded " .. fmt(res.refund) .. " tokens, +10 Energy"
         else
-            prophecyNotice.Text = "Revealed " .. tostring(res.name) .. " (" .. tostring(res.rarity) .. ") as " .. (res.slot == "mid" and "Mid" or "Endgame") .. "!"
+            UI.prophecyNotice.Text = "Revealed " .. tostring(res.name) .. " (" .. tostring(res.rarity) .. ") as " .. (res.slot == "mid" and "Mid" or "Endgame") .. "!"
             showRevealToast(res)
         end
     else
-        prophecyNotice.Text = tostring(res.reason or "Pull failed")
+        UI.prophecyNotice.Text = tostring(res.reason or "Pull failed")
     end
 end
 
@@ -3845,8 +2825,8 @@ pull1.MouseButton1Click:Connect(function() doPull(1) end)
 pull10.MouseButton1Click:Connect(function() doPull(10) end)
 startBtn.MouseButton1Click:Connect(function() startMatchEvent:FireServer() end)
 
-goalsBtn.MouseButton1Click:Connect(function() togglePanel(worldPanel) end)
-empireBtn.MouseButton1Click:Connect(function() togglePanel(empirePanel) end)
+UI.goalsBtn.MouseButton1Click:Connect(function() togglePanel(UI.worldPanel) end)
+UI.empireBtn.MouseButton1Click:Connect(function() togglePanel(UI.empirePanel) end)
 for _, card in ipairs({ foodCard, goldCard, prodCard, energyCard }) do
     local b = Instance.new("TextButton")
     b.Name = "OpenEmpire"
@@ -3854,7 +2834,7 @@ for _, card in ipairs({ foodCard, goldCard, prodCard, energyCard }) do
     b.BackgroundTransparency = 1
     b.Size = UDim2.fromScale(1, 1)
     b.Parent = card
-    b.MouseButton1Click:Connect(function() togglePanel(empirePanel) end)
+    b.MouseButton1Click:Connect(function() togglePanel(UI.empirePanel) end)
 end
 do
     local b = Instance.new("TextButton")
@@ -3863,30 +2843,30 @@ do
     b.BackgroundTransparency = 1
     b.Size = UDim2.fromScale(1, 1)
     b.Parent = researchCard
-    b.MouseButton1Click:Connect(function() togglePanel(techPanel) end)
+    b.MouseButton1Click:Connect(function() togglePanel(UI.techPanel) end)
 end
-techBtn.MouseButton1Click:Connect(function() togglePanel(techPanel) end)
-prophecyBtn.MouseButton1Click:Connect(function() togglePanel(prophecyPanel) end)
-helpBtn.MouseButton1Click:Connect(function() togglePanel(helpPanel) end)
+UI.techBtn.MouseButton1Click:Connect(function() togglePanel(UI.techPanel) end)
+UI.prophecyBtn.MouseButton1Click:Connect(function() togglePanel(UI.prophecyPanel) end)
+UI.helpBtn.MouseButton1Click:Connect(function() togglePanel(UI.helpPanel) end)
 
-buildClose.MouseButton1Click:Connect(function() closeOverlay(buildPanel) end)
-worldClose.MouseButton1Click:Connect(function() closeOverlay(worldPanel) end)
-empireClose.MouseButton1Click:Connect(function() closeOverlay(empirePanel) end)
-techClose.MouseButton1Click:Connect(function() closeOverlay(techPanel) end)
-mirrorClose.MouseButton1Click:Connect(function() closeOverlay(prophecyPanel) end)
-helpClose.MouseButton1Click:Connect(function() closeOverlay(helpPanel) end)
-helpGotIt.MouseButton1Click:Connect(function() closeOverlay(helpPanel) end)
+UI.buildClose.MouseButton1Click:Connect(function() closeOverlay(UI.buildPanel) end)
+UI.worldClose.MouseButton1Click:Connect(function() closeOverlay(UI.worldPanel) end)
+UI.empireClose.MouseButton1Click:Connect(function() closeOverlay(UI.empirePanel) end)
+UI.techClose.MouseButton1Click:Connect(function() closeOverlay(UI.techPanel) end)
+UI.mirrorClose.MouseButton1Click:Connect(function() closeOverlay(UI.prophecyPanel) end)
+UI.helpClose.MouseButton1Click:Connect(function() closeOverlay(UI.helpPanel) end)
+UI.helpGotIt.MouseButton1Click:Connect(function() closeOverlay(UI.helpPanel) end)
 
-leaveWorldBtn.MouseButton1Click:Connect(function()
-    closeOverlay(worldPanel)
+UI.leaveWorldBtn.MouseButton1Click:Connect(function()
+    closeOverlay(UI.worldPanel)
     returnLobbyEvent:FireServer()
 end)
 
-empireMintBtn.MouseButton1Click:Connect(function()
+UI.empireMintBtn.MouseButton1Click:Connect(function()
     doMint(10)
 end)
 
-empireLegacyBtn.MouseButton1Click:Connect(function()
+UI.empireLegacyBtn.MouseButton1Click:Connect(function()
     local gain = latestState and tonumber(latestState.prestigeGain) or 0
     if gain <= 0 then
         setFeedback("Earn more Gold before you can prestige.")
@@ -3896,7 +2876,7 @@ empireLegacyBtn.MouseButton1Click:Connect(function()
         prestigeArmed = true
         prestigeArmToken += 1
         local token = prestigeArmToken
-        empireLegacyBtn.Text = "CONFIRM PRESTIGE  ·  +" .. gain
+        UI.empireLegacyBtn.Text = "CONFIRM PRESTIGE  ·  +" .. gain
         task.delay(4, function()
             if token == prestigeArmToken and prestigeArmed then
                 prestigeArmed = false
@@ -3910,20 +2890,20 @@ empireLegacyBtn.MouseButton1Click:Connect(function()
     end
 end)
 
-hideBtn.MouseButton1Click:Connect(function()
-    hudRoot.Visible = false
-    restoreBtn.Visible = true
-    feedbackLabel.Visible = false
+UI.hideBtn.MouseButton1Click:Connect(function()
+    UI.hudRoot.Visible = false
+    UI.restoreBtn.Visible = true
+    UI.feedbackLabel.Visible = false
 end)
-restoreBtn.MouseButton1Click:Connect(function()
-    hudRoot.Visible = true
-    restoreBtn.Visible = false
+UI.restoreBtn.MouseButton1Click:Connect(function()
+    UI.hudRoot.Visible = true
+    UI.restoreBtn.Visible = false
 end)
 
 local function setCameraMode(mode)
     cam:SetAttribute("CameraMode", mode)
-    if camBtn then
-        camBtn.Text = mode == "MMO" and "CAM · 3RD" or "CAM · ISO"
+    if UI.camBtn then
+        UI.camBtn.Text = mode == "MMO" and "CAM · 3RD" or "CAM · ISO"
     end
 end
 
@@ -3937,16 +2917,16 @@ local function toggleCameraMode()
     end
 end
 
-camBtn.MouseButton1Click:Connect(function()
+UI.camBtn.MouseButton1Click:Connect(function()
     if currentState ~= "Match" then return end
     toggleCameraMode()
 end)
 
-resBtn.MouseButton1Click:Connect(function()
+UI.resBtn.MouseButton1Click:Connect(function()
     toggleResourceSymbols()
 end)
 
-for index, button in ipairs({ actBtn1, actBtn2, actBtn3 }) do
+for index, button in ipairs({ UI.actBtn1, UI.actBtn2, UI.actBtn3 }) do
     button.MouseButton1Click:Connect(function()
         local action = actionSlotNames[index]
         if not action then return end
@@ -3995,7 +2975,7 @@ for index, button in ipairs({ actBtn1, actBtn2, actBtn3 }) do
     end)
 end
 
-for kind, button in pairs(trainButtons) do
+for kind, button in pairs(UI.trainButtons) do
     local unitKind = kind
     button.MouseButton1Click:Connect(function()
         if selectedKind ~= "city" or not selectedCityId then return end
@@ -4008,20 +2988,20 @@ for kind, button in pairs(trainButtons) do
     end)
 end
 
-midBtn.MouseButton1Click:Connect(function() doProphecy("mid") end)
-endgameBtn.MouseButton1Click:Connect(function() doProphecy("endgame") end)
+UI.midBtn.MouseButton1Click:Connect(function() doProphecy("mid") end)
+UI.endgameBtn.MouseButton1Click:Connect(function() doProphecy("endgame") end)
 
-coachNext.MouseButton1Click:Connect(function()
+UI.coachNext.MouseButton1Click:Connect(function()
     if coachStep < #COACH_STEPS then
         coachStep += 1
         updateCoach()
     else
-        closeOverlay(coachFrame)
+        closeOverlay(UI.coachFrame)
     end
 end)
-coachSkip.MouseButton1Click:Connect(function() closeOverlay(coachFrame) end)
+UI.coachSkip.MouseButton1Click:Connect(function() closeOverlay(UI.coachFrame) end)
 
-for _, card in ipairs(empireCards) do
+for _, card in ipairs(UI.empireCards) do
     local slot = card.slot
     card.cast.MouseButton1Click:Connect(function()
         if card.cast.Active then
@@ -4043,8 +3023,8 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
         toggleResourceSymbols()
         return
     end
-    if modalLayer.Visible then return end
-    if not hudRoot.Visible then return end
+    if UI.modalLayer.Visible then return end
+    if not UI.hudRoot.Visible then return end
     -- Map selection works in both camera modes; right-drag orbit is handled by
     -- IsoCamera and never reaches this handler as a selection.
     if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -4125,15 +3105,3 @@ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 cam:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 rescale()
 task.defer(rescale)
-
-
-
-
-
-
-
-
-
-
-
-

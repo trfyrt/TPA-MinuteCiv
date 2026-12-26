@@ -31,8 +31,5 @@ for _, t in ipairs(TechTree.TECHS) do
     t.prevId = (branchList and t.tier and t.tier > 1) and branchList[t.tier - 1] or nil
 end
 
-function TechTree:get(id)
-    return self.byId[id]
-end
 
 return TechTree

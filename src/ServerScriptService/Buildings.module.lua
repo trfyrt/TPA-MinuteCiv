@@ -3,6 +3,10 @@ local Buildings = {}
 
 Buildings.MAX_LEVEL = 3
 Buildings.COPY_COST_MULT = 1.4
+Buildings.RESOURCES = { "Food", "Production", "Gold" }
+local RESOURCES = Buildings.RESOURCES
+local DEFAULT_UPGRADE_COST_MULT = { 2.2, 4.5 }
+local DEFAULT_UPGRADE_TIME_MULT = { 1.8, 3.2 }
 
 -- Resource costs use kingdom resources: Food / Production / Gold.
 Buildings.DEFS = {
@@ -10,7 +14,6 @@ Buildings.DEFS = {
         name = "Town Hall", order = 1, maxLevel = 3, buildable = false, upgradable = true,
         desc = "Trains units here. Town Hall level raises unit cap (10/30/50) and queue (4/6/8). Claims tiles, stores resources and adds DEF.",
         baseCost = { Food = 80, Production = 60, Gold = 40 }, baseTime = 480,
-        upgradeCostMult = { 2.2, 4.5 }, upgradeTimeMult = { 1.8, 3.2 },
         baseDef = 24, defPerLevel = 8, storagePerLevel = 100, radiusByLevel = { 1, 2, 2 },
         color = Color3.fromRGB(156, 150, 138),
     },
@@ -18,7 +21,6 @@ Buildings.DEFS = {
         name = "Farm", order = 2, maxLevel = 3, buildable = true, upgradable = true,
         desc = "+2 Food/min. +25% output on Food tiles.",
         baseCost = { Production = 20, Gold = 10 }, baseTime = 60,
-        upgradeCostMult = { 2.2, 4.5 }, upgradeTimeMult = { 1.8, 3.2 },
         resource = "Food", baseRate = 2, matchResource = "Food",
         color = Color3.fromRGB(104, 172, 88),
     },
@@ -26,7 +28,6 @@ Buildings.DEFS = {
         name = "Workshop", order = 3, maxLevel = 3, buildable = true, upgradable = true,
         desc = "+1 Production/min. +25% output on Production tiles.",
         baseCost = { Food = 30, Gold = 15 }, baseTime = 90,
-        upgradeCostMult = { 2.2, 4.5 }, upgradeTimeMult = { 1.8, 3.2 },
         resource = "Production", baseRate = 1, matchResource = "Production",
         color = Color3.fromRGB(186, 122, 66),
     },
@@ -34,7 +35,6 @@ Buildings.DEFS = {
         name = "Market", order = 4, maxLevel = 3, buildable = true, upgradable = true,
         desc = "+1 Gold/min. +25% output on Gold tiles.",
         baseCost = { Food = 25, Production = 20 }, baseTime = 90,
-        upgradeCostMult = { 2.2, 4.5 }, upgradeTimeMult = { 1.8, 3.2 },
         resource = "Gold", baseRate = 1, matchResource = "Gold",
         color = Color3.fromRGB(224, 186, 92),
     },
@@ -42,14 +42,12 @@ Buildings.DEFS = {
         name = "Barracks", order = 5, maxLevel = 3, buildable = true, upgradable = true,
         desc = "Optional! Units train at the Town Hall. Barracks makes training 15% faster per level.",
         baseCost = { Food = 40, Production = 30 }, baseTime = 180,
-        upgradeCostMult = { 2.2, 4.5 }, upgradeTimeMult = { 1.8, 3.2 },
         color = Color3.fromRGB(178, 76, 68),
     },
     Library = {
         name = "Library", order = 6, maxLevel = 3, buildable = true, upgradable = true,
         desc = "+1 Research point/min toward your selected tech.",
         baseCost = { Food = 30, Production = 30, Gold = 20 }, baseTime = 240,
-        upgradeCostMult = { 2.2, 4.5 }, upgradeTimeMult = { 1.8, 3.2 },
         resource = "Research", baseRate = 1,
         color = Color3.fromRGB(112, 108, 196),
     },
@@ -57,14 +55,12 @@ Buildings.DEFS = {
         name = "Storehouse", order = 7, maxLevel = 3, buildable = true, upgradable = true,
         desc = "+150 storage per level for every resource.",
         baseCost = { Production = 35, Gold = 20 }, baseTime = 150,
-        upgradeCostMult = { 2.2, 4.5 }, upgradeTimeMult = { 1.8, 3.2 },
         color = Color3.fromRGB(146, 106, 70),
     },
     Watchtower = {
         name = "Watchtower", order = 8, maxLevel = 3, buildable = true, upgradable = true,
         desc = "+8 settlement DEF per level.",
         baseCost = { Food = 25, Production = 35 }, baseTime = 150,
-        upgradeCostMult = { 2.2, 4.5 }, upgradeTimeMult = { 1.8, 3.2 },
         defPerLevel = 8,
         color = Color3.fromRGB(120, 136, 156),
     },
@@ -77,13 +73,9 @@ function Buildings.levelOutputMult(level)
     return 1 + 0.5 * (level - 1) -- L1 1.0, L2 1.5, L3 2.0
 end
 
-function Buildings.get(type)
-    return Buildings.DEFS[type]
-end
-
 function Buildings.roundCost(cost, mult)
     local out = {}
-    for _, res in ipairs({ "Food", "Production", "Gold" }) do
+    for _, res in ipairs(RESOURCES) do
         local base = (cost and cost[res]) or 0
         out[res] = math.max(0, math.floor(base * mult + 0.5))
     end
@@ -106,8 +98,10 @@ function Buildings.costFor(type, targetLevel, otherCount)
     local timeMult = copyMult
     if targetLevel > 1 then
         local idx = targetLevel - 1
-        costMult *= def.upgradeCostMult and def.upgradeCostMult[idx] or 2.2
-        timeMult *= def.upgradeTimeMult and def.upgradeTimeMult[idx] or 1.8
+        local costMults = def.upgradeCostMult or DEFAULT_UPGRADE_COST_MULT
+        local timeMults = def.upgradeTimeMult or DEFAULT_UPGRADE_TIME_MULT
+        costMult *= costMults[idx] or DEFAULT_UPGRADE_COST_MULT[idx] or 2.2
+        timeMult *= timeMults[idx] or DEFAULT_UPGRADE_TIME_MULT[idx] or 1.8
     end
     local cost = Buildings.roundCost(def.baseCost, costMult)
     local time = math.max(1, math.floor(def.baseTime * timeMult + 0.5))
@@ -116,7 +110,7 @@ end
 
 function Buildings.costText(cost)
     local parts = {}
-    for _, res in ipairs({ "Food", "Production", "Gold" }) do
+    for _, res in ipairs(RESOURCES) do
         local v = cost and cost[res] or 0
         if v > 0 then
             local label = res == "Production" and "Prod" or res
@@ -140,15 +134,19 @@ function Buildings.outputText(type, level)
     local def = Buildings.DEFS[type]
     if not def then return "" end
     local mult = Buildings.levelOutputMult(level)
-    if type == "Farm" then return "+" .. string.format("%.1f", 2 * mult) .. " Food/min" end
-    if type == "Workshop" then return "+" .. string.format("%.1f", 1 * mult) .. " Prod/min" end
-    if type == "Market" then return "+" .. string.format("%.1f", 1 * mult) .. " Gold/min" end
-    if type == "Library" then return "+" .. string.format("%.1f", 1 * mult) .. " Research/min" end
-    if type == "Storehouse" then return "+" .. tostring(150 * level) .. " storage" end
-    if type == "Watchtower" then return "+" .. tostring(8 * level) .. " DEF" end
+    if def.resource and def.baseRate then
+        local unit = def.resource == "Production" and "Prod" or def.resource
+        return "+" .. string.format("%.1f", def.baseRate * mult) .. " " .. unit .. "/min"
+    end
+    if type == "Storehouse" then
+        return "+" .. tostring((def.storagePerLevel or 150) * level) .. " storage"
+    end
+    if type == "Watchtower" then
+        return "+" .. tostring((def.defPerLevel or 8) * level) .. " DEF"
+    end
     if type == "TownHall" then
-        local radius = def.radiusByLevel[level] or 1
-        return "Radius " .. tostring(radius) .. " · +" .. tostring(100 * level) .. " storage"
+        local radius = (def.radiusByLevel and def.radiusByLevel[level]) or 1
+        return "Radius " .. tostring(radius) .. " · +" .. tostring((def.storagePerLevel or 100) * level) .. " storage"
     end
     if type == "Barracks" then
         return "Training " .. tostring(math.floor(0.15 * level * 100 + 0.5)) .. "% faster"
