@@ -270,6 +270,10 @@ task.spawn(function()
         task.wait(1)
         local now = os.time()
         local clock = os.clock()
+        do
+            local ok, err = pcall(function() Game:healStationaryUnits(now) end)
+            if not ok then warn("[MinuteCiv] stationary heal error: " .. tostring(err)) end
+        end
         for _, player in ipairs(Players:GetPlayers()) do
             local pd = Game:getData(player)
             if pd and not pd.offline then

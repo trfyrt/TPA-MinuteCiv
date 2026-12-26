@@ -132,6 +132,7 @@ function Units:spawnUnit(ownerId, pd, kind, tile, opts)
 	end
 	model.Parent = self.unitsFolder
 
+	local now0 = os.time()
 	local unit = {
 		uid = uid,
 		kind = kind,
@@ -144,10 +145,43 @@ function Units:spawnUnit(ownerId, pd, kind, tile, opts)
 		dead = false,
 		cooldownUntil = 0,
 		slot = #pd.units + 1,
+		lastTileKey = tile.key,
+		stationarySince = now0,
+		nextHealAt = 0,
 	}
 	table.insert(pd.units, unit)
 	self:refreshUnitPosition(unit)
 	return unit
+end
+
+-- Any tile change restarts the stationary self-heal timer.
+function Units:noteUnitMoved(unit)
+	if not unit or not unit.tile then return end
+	unit.lastTileKey = unit.tile.key
+	unit.stationarySince = os.time()
+	unit.nextHealAt = 0
+end
+
+-- Units left on the same tile heal themselves: after UNIT_HEAL_DELAY
+-- seconds without moving, +1 HP every UNIT_HEAL_INTERVAL until full.
+function Units:healStationaryUnits(now)
+	now = now or os.time()
+	local delay = self.UNIT_HEAL_DELAY or 180
+	local interval = self.UNIT_HEAL_INTERVAL or 5
+	for _, pd in pairs(self.playerData or {}) do
+		for _, u in ipairs(pd.units or {}) do
+			if not u.dead and u.tile then
+				if u.lastTileKey ~= u.tile.key or not u.stationarySince then
+					u.lastTileKey = u.tile.key
+					u.stationarySince = now
+					u.nextHealAt = 0
+				elseif u.hp < u.maxHp and now - u.stationarySince >= delay and now >= (u.nextHealAt or 0) then
+					u.hp = math.min(u.maxHp, u.hp + 1)
+					u.nextHealAt = now + interval
+				end
+			end
+		end
+	end
 end
 
 function Units:refreshUnitPosition(unit)
@@ -375,6 +409,7 @@ function Units:moveUnit(player, uid, targetKey)
 	if #path == 0 then return false, "Already there" end
 	local steps = math.min(#path, left)
 	for i = 1, steps do unit.tile = path[i] end
+	self:noteUnitMoved(unit)
 	self:restUnit(pd, unit)
 	self:addEnergy(pd, 5)
 	local chestText = ""
@@ -518,6 +553,7 @@ function Units:stepToward(unit, targetTile, pd)
 		return false
 	end
 	unit.tile = best
+	self:noteUnitMoved(unit)
 	self:refreshUnitPosition(unit)
 	return true
 end

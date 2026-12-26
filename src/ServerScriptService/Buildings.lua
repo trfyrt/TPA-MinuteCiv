@@ -12,28 +12,28 @@ local DEFAULT_UPGRADE_TIME_MULT = { 1.8, 3.2 }
 Buildings.DEFS = {
     TownHall = {
         name = "Town Hall", order = 1, maxLevel = 3, buildable = false, upgradable = true,
-        desc = "Trains units here. Town Hall level raises unit cap (10/30/50) and queue (4/6/8). Claims tiles, stores resources and adds DEF.",
+        desc = "Trains units here. Level raises unit cap and queue. Claims tiles, stores supplies and adds DEF.",
         baseCost = { Food = 80, Production = 60, Gold = 40 }, baseTime = 480,
         baseDef = 24, defPerLevel = 8, storagePerLevel = 100, radiusByLevel = { 1, 2, 2 },
         color = Color3.fromRGB(156, 150, 138),
     },
     Farm = {
         name = "Farm", order = 2, maxLevel = 3, buildable = true, upgradable = true,
-        desc = "+2 Food/min. +25% output on Food tiles.",
+        desc = "+2 per minute. +25% output on matching tiles.",
         baseCost = { Production = 20, Gold = 10 }, baseTime = 60,
         resource = "Food", baseRate = 2, matchResource = "Food",
         color = Color3.fromRGB(104, 172, 88),
     },
     Workshop = {
         name = "Workshop", order = 3, maxLevel = 3, buildable = true, upgradable = true,
-        desc = "+1 Production/min. +25% output on Production tiles.",
+        desc = "+1 per minute. +25% output on matching tiles.",
         baseCost = { Food = 30, Gold = 15 }, baseTime = 90,
         resource = "Production", baseRate = 1, matchResource = "Production",
         color = Color3.fromRGB(186, 122, 66),
     },
     Market = {
         name = "Market", order = 4, maxLevel = 3, buildable = true, upgradable = true,
-        desc = "+1 Gold/min. +25% output on Gold tiles.",
+        desc = "+1 per minute. +25% output on matching tiles.",
         baseCost = { Food = 25, Production = 20 }, baseTime = 90,
         resource = "Gold", baseRate = 1, matchResource = "Gold",
         color = Color3.fromRGB(224, 186, 92),
@@ -46,14 +46,14 @@ Buildings.DEFS = {
     },
     Library = {
         name = "Library", order = 6, maxLevel = 3, buildable = true, upgradable = true,
-        desc = "+1 Research point/min toward your selected tech.",
+        desc = "+1 per minute toward your selected tech.",
         baseCost = { Food = 30, Production = 30, Gold = 20 }, baseTime = 240,
         resource = "Research", baseRate = 1,
         color = Color3.fromRGB(112, 108, 196),
     },
     Storehouse = {
         name = "Storehouse", order = 7, maxLevel = 3, buildable = true, upgradable = true,
-        desc = "+150 storage per level for every resource.",
+        desc = "+150 storage per level.",
         baseCost = { Production = 35, Gold = 20 }, baseTime = 150,
         color = Color3.fromRGB(146, 106, 70),
     },
@@ -152,6 +152,47 @@ function Buildings.outputText(type, level)
         return "Training " .. tostring(math.floor(0.15 * level * 100 + 0.5)) .. "% faster"
     end
     return ""
+end
+
+-- Structured output for logo-chip rendering on the client. Entries:
+-- { key = "Food"|"Production"|"Gold"|"Research"|"Storage"|"DEF"|"TrainingSpeed",
+--   amount = number, perMin = boolean, suffix = string? }
+function Buildings.outputInfo(type, level)
+    local def = Buildings.DEFS[type]
+    if not def then return {} end
+    level = math.clamp(math.floor(tonumber(level) or 1), 1, def.maxLevel or 3)
+    local mult = Buildings.levelOutputMult(level)
+    if def.resource and def.baseRate then
+        return { { key = def.resource, amount = def.baseRate * mult, perMin = true } }
+    end
+    if type == "Storehouse" then
+        return { { key = "Storage", amount = (def.storagePerLevel or 150) * level } }
+    end
+    if type == "Watchtower" then
+        return { { key = "DEF", amount = (def.defPerLevel or 8) * level } }
+    end
+    if type == "TownHall" then
+        local radius = (def.radiusByLevel and def.radiusByLevel[level]) or 1
+        return {
+            { key = "DEF", amount = (def.baseDef or 24) + (def.defPerLevel or 8) * (level - 1) },
+            { key = "Storage", amount = (def.storagePerLevel or 100) * level },
+            { key = "Radius", amount = radius },
+        }
+    end
+    if type == "Barracks" then
+        return { { key = "TrainingSpeed", amount = math.floor(0.15 * level * 100 + 0.5), suffix = "% faster" } }
+    end
+    return {}
+end
+
+-- Structured cost for logo-chip rendering: {{ key = "Food", amount = n }, ...}
+function Buildings.costInfo(cost)
+    local out = {}
+    for _, res in ipairs(RESOURCES) do
+        local v = cost and cost[res] or 0
+        if v > 0 then table.insert(out, { key = res, amount = v }) end
+    end
+    return out
 end
 
 return Buildings

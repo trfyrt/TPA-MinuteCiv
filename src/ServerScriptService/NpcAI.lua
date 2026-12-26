@@ -80,7 +80,7 @@ function NpcAI:npcTrainStep(pd, s, now)
 	local warriorTarget = 0
 	for _, ss in pairs(pd.settlements or {}) do
 		local _, t = self:barracksLevel(ss, now)
-		warriorTarget += 2 + 2 * math.max(1, t)
+		warriorTarget += 1 + math.max(1, t) -- 2 at Town Hall L1, matching the seeded garrison
 	end
 	local settlementCount = 0
 	for _ in pairs(pd.settlements or {}) do settlementCount += 1 end
@@ -128,28 +128,57 @@ function NpcAI:npcUnitStep(pd, now)
 		end
 		return best
 	end
+	-- Calm grace: no attacks/chases/raids right after server start, and
+	-- player cities founded in the last few minutes (plus a small zone
+	-- around them) are left in peace.
+	local aggressionOff = now < (pd.aggressionUnlockAt or 0)
+	local function nearGracedCity(tile)
+		if not tile then return false end
+		for _, opd in pairs(self.playerData or {}) do
+			if not opd.isBot then
+				for _, s in pairs(opd.settlements or {}) do
+					if now - (tonumber(s.createdAt) or tonumber(s.foundedAt) or 0) < (self.NPC_NEW_CITY_GRACE or 300) then
+						local ct = s.tileKey and self.map.tileIndex[s.tileKey]
+						if ct and self:hexDistance(tile, ct) <= 3 then return true end
+					end
+				end
+			end
+		end
+		return false
+	end
+	local function cityIsGraced(tile)
+		if not tile or not tile.cityOwner then return false end
+		local opd = self.playerData[tile.cityOwner]
+		local s = opd and opd.settlements and tile.settlementId and opd.settlements[tile.settlementId]
+		if s then
+			return now - (tonumber(s.createdAt) or tonumber(s.foundedAt) or 0) < (self.NPC_NEW_CITY_GRACE or 300)
+		end
+		return nearGracedCity(tile)
+	end
 	for _, u in ipairs(pd.units or {}) do
 		if not u.dead and u.tile then
-			if u.tile.owner == pd.id and u.hp < u.maxHp then
-				u.hp = math.min(u.maxHp, u.hp + 1)
-			end
+			-- Stationary self-heal for all units lives in Units:healStationaryUnits.
 			if self:unitRestLeft(u, now) <= 0 then
 				if u.kind == "warrior" then
 					local atkKind, target = self:warriorAdjacentTarget(u)
 					local acted = false
-					if atkKind == "unit" and target and not (self.playerData[target.owner] and self.playerData[target.owner].isBot) then
+					if atkKind == "unit" and target and not aggressionOff
+						and not (self.playerData[target.owner] and self.playerData[target.owner].isBot)
+						and not nearGracedCity(target.tile)
+						and distToBot(u.tile) <= 2 then
 						self:unitCombatOrder(u, pd.id, pd)
 						if not u.dead then self:restUnit(pd, u) end
 						self:cleanupUnits(pd)
 						acted = true
-					elseif atkKind == "city" and target and target.cityOwner ~= pd.id
+					elseif atkKind == "city" and target and target.cityOwner ~= pd.id and not aggressionOff
+						and not cityIsGraced(target)
 						and not (self.playerData[target.cityOwner] and self.playerData[target.cityOwner].isBot)
 						and now >= (pd.nextRaidAt or 0)
-						and (target.cityDefense or 0) > 10
+						and (target.cityDefense or 0) > 25
 						and not (self.playerData[target.cityOwner] and self:isShielded(self.playerData[target.cityOwner])) then
 						self:unitCombatOrder(u, pd.id, pd)
 						if not u.dead then self:restUnit(pd, u) end
-						pd.nextRaidAt = now + (self.NPC_RAID_COOLDOWN or 900)
+						pd.nextRaidAt = now + (self.NPC_RAID_COOLDOWN or 2400)
 						acted = true
 					end
 					if not acted and not u.dead then
@@ -159,9 +188,9 @@ function NpcAI:npcUnitStep(pd, now)
 						else
 							local intruder, intruderD = nil, math.huge
 							for other, opd in pairs(self.playerData) do
-								if other ~= pd.id and not opd.isBot and not self:isShielded(opd) then
+								if other ~= pd.id and not opd.isBot and not aggressionOff and not self:isShielded(opd) then
 									for _, eu in ipairs(opd.units or {}) do
-										if not eu.dead and eu.tile and distToBot(eu.tile) <= (self.NPC_SIGHT or 4) then
+										if not eu.dead and eu.tile and not nearGracedCity(eu.tile) and distToBot(eu.tile) <= 2 then
 											local d = self:hexDistance(u.tile, eu.tile)
 											if d < intruderD then intruderD = d; intruder = eu end
 										end

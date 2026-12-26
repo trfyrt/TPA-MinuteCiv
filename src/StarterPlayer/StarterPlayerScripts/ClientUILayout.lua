@@ -301,6 +301,26 @@ function Layout.build(UI, canvas, Hooks)
     UI.researchCard, UI.researchCardStroke, UI.resResearchLabel, UI.resResearchRate = researchCard, researchCardStroke, resResearchLabel, resResearchRate
     UI.energyCard, UI.energyCardStroke, UI.resEnergyLabel, UI.resEnergyRate = energyCard, energyCardStroke, resEnergyLabel, resEnergyRate
 
+    -- Training queue widget: visible whenever any town hall is training.
+    UI.trainPanel = new("Frame", {
+        Name = "TrainingPanel",
+        BackgroundColor3 = C.paper,
+        BorderSizePixel = 0,
+        Position = UDim2.new(0, 20, 0, 496),
+        Size = UDim2.new(0, 256, 0, 118),
+        Visible = false,
+    }, UI.hudRoot)
+    corner(UI.trainPanel, 18)
+    stroke(UI.trainPanel, C.gold, 2.5, 0.1)
+    mkLabel(UI.trainPanel, "TRAINING", 15, C.goldDeep, UDim2.new(0, 14, 0, 8), UDim2.new(0, 120, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
+    UI.trainCityLabel = mkLabel(UI.trainPanel, "", 15, C.textMuted, UDim2.new(0, 14, 0, 28), UDim2.new(1, -28, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
+    UI.trainUnitLabel = mkLabel(UI.trainPanel, "", 19, C.textDark, UDim2.new(0, 14, 0, 47), UDim2.new(1, -28, 0, 24), Enum.TextXAlignment.Left, F_BLACK)
+    local trainBarBg = new("Frame", { BackgroundColor3 = C.paperDarker, BorderSizePixel = 0, Position = UDim2.new(0, 14, 0, 74), Size = UDim2.new(0, 228, 0, 12) }, UI.trainPanel)
+    corner(trainBarBg, 6)
+    UI.trainFill = new("Frame", { BackgroundColor3 = C.gold, BorderSizePixel = 0, Size = UDim2.new(0, 0, 1, 0) }, trainBarBg)
+    corner(UI.trainFill, 6)
+    UI.trainTimeLabel = mkLabel(UI.trainPanel, "", 16, C.textDark, UDim2.new(0, 14, 0, 90), UDim2.new(1, -28, 0, 22), Enum.TextXAlignment.Left, F_BOLD)
+
     -- Right rail: vertical menu.
     UI.goalsBtn = mkButton(UI.hudRoot, "WORLD", 15, UDim2.new(0, 1136, 0, 64), UDim2.new(0, 124, 0, 44), C.paper, C.textDark, F_BOLD)
     stroke(UI.goalsBtn, C.goldDeep, 1.2, 0.35)
@@ -337,13 +357,22 @@ function Layout.build(UI, canvas, Hooks)
     stroke(UI.contextPanel, C.gold, 2, 0.1)
 
     UI.ctxTitle = mkLabel(UI.contextPanel, "COMMAND", 20, C.goldDeep, UDim2.new(0, 20, 0, 10), UDim2.new(0, 700, 0, 24), Enum.TextXAlignment.Left, F_BOLD)
-    UI.ctxLine = mkLabel(UI.contextPanel, "Tap your land to build or upgrade, a settlement to train, or a unit to move it.", 16, C.textDark, UDim2.new(0, 20, 0, 35), UDim2.new(0, 700, 0, 54), Enum.TextXAlignment.Left, F_BODY, true)
+    UI.ctxLine = mkLabel(UI.contextPanel, "Tap your land to build or upgrade, a settlement to train, or a unit to move it.", 16, C.textDark, UDim2.new(0, 20, 0, 35), UDim2.new(0, 700, 0, 36), Enum.TextXAlignment.Left, F_BODY, true)
     UI.ctxLine.TextYAlignment = Enum.TextYAlignment.Top
+
+    -- Logo chips row (resource costs / outputs for the current selection).
+    UI.ctxChips = new("Frame", {
+        Name = "ContextChips",
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0, 20, 0, 73),
+        Size = UDim2.new(0, 700, 0, 20),
+    }, UI.contextPanel)
+    new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center }, UI.ctxChips)
 
     UI.contextActions = new("Frame", {
         Name = "ContextActions",
         BackgroundTransparency = 1,
-        Position = UDim2.new(0, 20, 0, 94),
+        Position = UDim2.new(0, 20, 0, 100),
         Size = UDim2.new(0, 700, 0, 44),
     }, UI.contextPanel)
 
@@ -357,10 +386,20 @@ function Layout.build(UI, canvas, Hooks)
     UI.queuedBtn.Visible = false
 
     UI.trainButtons = {}
+    UI.trainChipLabels = {}
     for i, kind in ipairs({ "settler", "scout", "warrior" }) do
         local b = mkButton(UI.contextActions, "", 15, UDim2.new(0, (i - 1) * 237, 0, 0), UDim2.new(0, 224, 0, 44), C.navy, C.textLight, F_BOLD)
         b.Visible = false
         UI.trainButtons[kind] = b
+        -- Logo-chip cost overlays inside the button (icon + amount).
+        local chips = {}
+        local cx = 104
+        for _, resKey in ipairs({ "Food", "Production" }) do
+            makeResIcon(b, resKey, cx, 12, 20)
+            chips[resKey] = mkLabel(b, "", 15, C.textDark, UDim2.new(0, cx + 22, 0, 12), UDim2.new(0, 34, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
+            cx += 58
+        end
+        UI.trainChipLabels[kind] = chips
     end
 
     -- (No AP / end-turn controls: units act instantly, then rest briefly.)
@@ -473,13 +512,16 @@ function Layout.build(UI, canvas, Hooks)
         local bIconMap = { Farm = "Food", Workshop = "Production", Market = "Gold", Barracks = "Army", Library = "Research", Storehouse = "Production", Watchtower = "Energy" }
         local bIcon = bIconMap[btype] or "Gold"
         makeResIcon(iconBadge, bIcon, 5, 5, 30)
-        local nameL = mkLabel(row, "", 19, C.textDark, UDim2.new(0, 62, 0, 6), UDim2.new(0, 220, 0, 24), Enum.TextXAlignment.Left, F_BOLD)
-        local descL = mkLabel(row, "", 15, C.textMuted, UDim2.new(0, 62, 0, 31), UDim2.new(0, 380, 0, 24), Enum.TextXAlignment.Left, F_BODY)
-        local costL = mkLabel(row, "", 15, C.goldDeep, UDim2.new(0, 448, 0, 8), UDim2.new(0, 216, 0, 22), Enum.TextXAlignment.Right, F_BOLD)
-        local timeL = mkLabel(row, "", 15, C.textMuted, UDim2.new(0, 448, 0, 32), UDim2.new(0, 216, 0, 22), Enum.TextXAlignment.Right, F_BODY)
-        local btn = mkButton(row, "BUILD", 16, UDim2.new(0, 676, 0, 9), UDim2.new(0, 104, 0, 42), C.navy, C.textLight, F_BOLD)
-        stroke(btn, C.gold, 1.2, 0.4)
-        UI.buildRows[i] = { row = row, name = nameL, desc = descL, cost = costL, time = timeL, btn = btn, type = btype }
+        local nameL = mkLabel(row, "", 19, C.textDark, UDim2.new(0, 62, 0, 6), UDim2.new(0, 300, 0, 24), Enum.TextXAlignment.Left, F_BOLD)
+        local descL = mkLabel(row, "", 15, C.textMuted, UDim2.new(0, 62, 0, 31), UDim2.new(0, 300, 0, 24), Enum.TextXAlignment.Left, F_BODY)
+        local outputChips = new("Frame", { BackgroundTransparency = 1, Position = UDim2.new(0, 372, 0, 7), Size = UDim2.new(0, 292, 0, 22) }, row)
+        new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center }, outputChips)
+        local costChips = new("Frame", { BackgroundTransparency = 1, Position = UDim2.new(0, 372, 0, 33), Size = UDim2.new(0, 200, 0, 22) }, row)
+        new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center }, costChips)
+        local timeL = mkLabel(row, "", 15, C.textMuted, UDim2.new(0, 578, 0, 36), UDim2.new(0, 90, 0, 20), Enum.TextXAlignment.Right, F_BODY)
+        local btn = mkButton(row, "BUILD", 16, UDim2.new(0, 676, 0, 9), UDim2.new(0, 104, 0, 42), C.gold, C.textDark, F_BOLD)
+        stroke(btn, C.goldDeep, 1.2, 0.3)
+        UI.buildRows[i] = { row = row, name = nameL, desc = descL, cost = costChips, outputChips = outputChips, time = timeL, btn = btn, type = btype }
         btn.MouseButton1Click:Connect(function()
             if Hooks.requestBuild then
                 Hooks.requestBuild(btype)
@@ -715,6 +757,8 @@ function Layout.build(UI, canvas, Hooks)
                 local topBar = new("Frame", { BackgroundColor3 = ui.accent, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 5), ZIndex = 3 }, node)
                 local tierL = mkLabel(node, "TIER " .. tostring(tier), 14, ui.accent, UDim2.new(0, 16, 0, 11), UDim2.new(0, 120, 0, 20), Enum.TextXAlignment.Left, F_BOLD)
                 local stateL = mkLabel(node, "", 14, C.textLightMuted, UDim2.new(0, 136, 0, 11), UDim2.new(0, 168, 0, 20), Enum.TextXAlignment.Right, F_BOLD)
+                local costIcon = makeResIcon(node, "Research", 238, 10, 22)
+                costIcon.ZIndex = 3
                 local nameL = mkLabel(node, "", 21, C.textLight, UDim2.new(0, 16, 0, 31), UDim2.new(0, 288, 0, 27), Enum.TextXAlignment.Left, F_BOLD)
                 local descL = mkLabel(node, "", 15, C.textLightMuted, UDim2.new(0, 16, 0, 59), UDim2.new(0, 288, 0, 38), Enum.TextXAlignment.Left, F_BODY, true)
                 descL.TextYAlignment = Enum.TextYAlignment.Top
@@ -729,7 +773,7 @@ function Layout.build(UI, canvas, Hooks)
                 techTree.nodes[techId] = {
                     id = techId, branch = branch, tier = tier,
                     node = node, stroke = nodeStroke, topBar = topBar,
-                    tierL = tierL, stateL = stateL, nameL = nameL, descL = descL, footL = footL,
+                    tierL = tierL, stateL = stateL, costIcon = costIcon, nameL = nameL, descL = descL, footL = footL,
                 }
             end
         end
@@ -749,7 +793,8 @@ function Layout.build(UI, canvas, Hooks)
     UI.techDetailName = mkLabel(UI.techDetail, "", 24, C.textLight, UDim2.new(0, 22, 0, 25), UDim2.new(0, 668, 0, 29), Enum.TextXAlignment.Left, F_BOLD)
     UI.techDetailDesc = mkLabel(UI.techDetail, "", 16, C.textLight, UDim2.new(0, 22, 0, 56), UDim2.new(0, 676, 0, 48), Enum.TextXAlignment.Left, F_BODY, true)
     UI.techDetailDesc.TextYAlignment = Enum.TextYAlignment.Top
-    UI.techDetailCost = mkLabel(UI.techDetail, "", 15, C.goldDeep, UDim2.new(0, 714, 0, 12), UDim2.new(0, 378, 0, 21), Enum.TextXAlignment.Center, F_BOLD)
+    UI.techDetailCostIcon = makeResIcon(UI.techDetail, "Research", 714, 9, 22)
+    UI.techDetailCost = mkLabel(UI.techDetail, "", 15, C.textLight, UDim2.new(0, 740, 0, 12), UDim2.new(0, 352, 0, 21), Enum.TextXAlignment.Left, F_BOLD)
     UI.techDetailBtn = mkButton(UI.techDetail, "SELECT A NODE", 17, UDim2.new(0, 714, 0, 40), UDim2.new(0, 378, 0, 50), C.navyDark, C.textLight, F_BOLD)
     UI.techDetailBtn.Active = false
     UI.techDetailBtn.AutoButtonColor = false

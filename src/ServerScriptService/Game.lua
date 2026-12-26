@@ -73,9 +73,14 @@ Game.NEUTRAL_EXPAND_SECONDS = 600 -- NPC cities claim one tile every 10 minutes
 Game.NEUTRAL_CLAIM_CAP = 12 -- legacy cap for old neutral claims (bots now use Town Hall caps)
 Game.NPC_AI_SECONDS = 30 -- how often each NPC kingdom thinks
 Game.NPC_OUTPOST_COOLDOWN = 1800
-Game.NPC_RAID_COOLDOWN = 900
-Game.NPC_LEASH = 5
-Game.NPC_SIGHT = 4
+Game.NPC_RAID_COOLDOWN = 2400 -- 40 min between bot raids on player cities
+Game.NPC_LEASH = 3
+Game.NPC_SIGHT = 3
+Game.NPC_SEED_WARRIORS = 2 -- Warriors each NPC town starts with
+Game.NPC_START_GRACE = 300 -- bots do not attack/chase/raid for 5 min after server start
+Game.NPC_NEW_CITY_GRACE = 300 -- cities founded <5 min ago are left alone nearby
+Game.UNIT_HEAL_DELAY = 180 -- seconds stationary before self-heal starts
+Game.UNIT_HEAL_INTERVAL = 5 -- +1 HP every 5s while stationary
 Game.CHEST_RESOURCE_REWARD = 20 -- chest gives this much of your lowest-stock resource
 
 Game.CITY_NAMES = {
@@ -465,7 +470,8 @@ function Game:createBotKingdom(tile, cityName, idx)
 		pendingFeedback = nil, lastOfflineSave = 0, heroGroup = nil,
 		townHallBaseRate = self.TOWN_HALL_BASE_RATE or 1,
 		nextAiAt = now + math.random(5, 30),
-		nextRaidAt = now + (self.NPC_RAID_COOLDOWN or 900),
+		aggressionUnlockAt = now + (self.NPC_START_GRACE or 300),
+		nextRaidAt = now + (self.NPC_RAID_COOLDOWN or 2400) + (self.NPC_START_GRACE or 300),
 		nextOutpostAt = now + (self.NPC_OUTPOST_COOLDOWN or 1800),
 	}
 	self.playerData[botId] = pd
@@ -499,7 +505,7 @@ function Game:spawnNeutralCities(count)
 				-- Seed a Warrior garrison so every NPC town is defended (and
 				-- visibly has Warriors) from server start; the AI keeps them
 				-- topped up to its per-settlement target after this.
-				for _ = 1, 3 do
+				for _ = 1, (self.NPC_SEED_WARRIORS or 2) do
 					self:spawnUnit(bot.id, bot, "warrior", t)
 				end
 				self:cleanupUnits(bot)
@@ -1142,6 +1148,7 @@ function Game:createSettlement(pd, center, opts)
 		id = sid, name = name, tileKey = center.key, isCapital = false,
 		defense = 0, maxDefense = 0, radius = 1, claimed = {}, expandProgress = 0,
 		buildings = {}, buildJob = nil,
+		createdAt = now, foundedAt = now,
 	}
 	local thRecord = {
 		type = "TownHall", level = 1, finishAt = opts.finishAt or 0, damagedUntil = 0, builtAt = now,

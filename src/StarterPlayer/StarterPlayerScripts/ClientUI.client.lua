@@ -239,9 +239,9 @@ local function drawTurnArt()
     artBox(108, 10, 100, 28, C.gold, 7)
     artLabel("UPGRADE", 108, 10, 100, 28, 11, C.textDark)
     local incomes = {
-        { "+2.5 FOOD", Color3.fromRGB(104, 172, 88) },
-        { "+1.6 PROD", Color3.fromRGB(186, 122, 66) },
-        { "+1.2 GOLD", Color3.fromRGB(224, 186, 92) },
+        { "+2.5", Color3.fromRGB(104, 172, 88) },
+        { "+1.6", Color3.fromRGB(186, 122, 66) },
+        { "+1.2", Color3.fromRGB(224, 186, 92) },
     }
     for i, inc in ipairs(incomes) do
         local y = 46 + (i - 1) * 22
@@ -660,58 +660,116 @@ end
 
 -- Hide undiscovered city models entirely (server only sends discovered cities
 -- in cityList; the shared 3D models still exist in the DataModel).
-local function setCityModelVisible(model, visible)
-    if not model then return end
-    model:SetAttribute("MinuteCivHidden", not visible)
-    for _, d in ipairs(model:GetDescendants()) do
-        if d:IsA("BasePart") then
-            if visible then
-                local orig = d:GetAttribute("MinuteCivOrigTransparency")
-                if orig ~= nil then d.Transparency = orig end
-                local cq = d:GetAttribute("MinuteCivOrigCanQuery")
-                if cq ~= nil then d.CanQuery = cq end
-            else
-                if d:GetAttribute("MinuteCivOrigTransparency") == nil then
-                    d:SetAttribute("MinuteCivOrigTransparency", d.Transparency)
-                end
-                if d:GetAttribute("MinuteCivOrigCanQuery") == nil then
-                    d:SetAttribute("MinuteCivOrigCanQuery", d.CanQuery)
-                end
-                d.Transparency = 1
-                d.CanQuery = false
+local function applyFogToInstance(d, visible)
+    if d:IsA("BasePart") then
+        if visible then
+            local orig = d:GetAttribute("MinuteCivOrigTransparency")
+            if orig ~= nil then d.Transparency = orig end
+            local cq = d:GetAttribute("MinuteCivOrigCanQuery")
+            if cq ~= nil then d.CanQuery = cq end
+            local cc = d:GetAttribute("MinuteCivOrigCanCollide")
+            if cc ~= nil then d.CanCollide = cc end
+        else
+            if d:GetAttribute("MinuteCivOrigTransparency") == nil then
+                d:SetAttribute("MinuteCivOrigTransparency", d.Transparency)
             end
-        elseif d:IsA("BillboardGui") or d:IsA("SurfaceGui") or d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("ParticleEmitter") or d:IsA("Highlight") or d:IsA("Beam") or d:IsA("Trail") then
-            if visible then
-                local orig = d:GetAttribute("MinuteCivOrigEnabled")
-                if orig ~= nil then d.Enabled = orig end
-            else
-                if d:GetAttribute("MinuteCivOrigEnabled") == nil then
-                    d:SetAttribute("MinuteCivOrigEnabled", d.Enabled)
-                end
-                d.Enabled = false
+            if d:GetAttribute("MinuteCivOrigCanQuery") == nil then
+                d:SetAttribute("MinuteCivOrigCanQuery", d.CanQuery)
             end
+            if d:GetAttribute("MinuteCivOrigCanCollide") == nil then
+                d:SetAttribute("MinuteCivOrigCanCollide", d.CanCollide)
+            end
+            d.Transparency = 1
+            d.CanQuery = false
+            d.CanCollide = false
+        end
+    elseif d:IsA("Decal") or d:IsA("Texture") then
+        if visible then
+            local orig = d:GetAttribute("MinuteCivOrigTransparency")
+            if orig ~= nil then d.Transparency = orig end
+        else
+            if d:GetAttribute("MinuteCivOrigTransparency") == nil then
+                d:SetAttribute("MinuteCivOrigTransparency", d.Transparency)
+            end
+            d.Transparency = 1
+        end
+    elseif d:IsA("BillboardGui") or d:IsA("SurfaceGui") or d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("ParticleEmitter") or d:IsA("Highlight") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Light") then
+        if visible then
+            local orig = d:GetAttribute("MinuteCivOrigEnabled")
+            if orig ~= nil then d.Enabled = orig end
+        else
+            if d:GetAttribute("MinuteCivOrigEnabled") == nil then
+                d:SetAttribute("MinuteCivOrigEnabled", d.Enabled)
+            end
+            d.Enabled = false
         end
     end
 end
 
+local function setCityModelVisible(model, visible)
+    if not model then return end
+    model:SetAttribute("MinuteCivHidden", not visible)
+    -- Watch for parts/models added later (rebuilds, scaffolds, replication
+    -- arriving after the first hide) so they inherit the fog state at once.
+    if model:GetAttribute("MinuteCivFogWatch") ~= true then
+        model:SetAttribute("MinuteCivFogWatch", true)
+        model.DescendantAdded:Connect(function(d)
+            if model:GetAttribute("MinuteCivHidden") == true then
+                applyFogToInstance(d, false)
+            end
+        end)
+    end
+    applyFogToInstance(model, visible)
+    for _, d in ipairs(model:GetDescendants()) do
+        applyFogToInstance(d, visible)
+    end
+end
+
+
+-- Brand-new models (fresh scaffolds, rebuilt cities, just-replicated units)
+-- must inherit fog state immediately instead of waiting for the next refresh.
+local function watchFogFolder(folder, kind)
+    if not folder or folder:GetAttribute("MinuteCivFogFolderWatch") == true then return end
+    folder:SetAttribute("MinuteCivFogFolderWatch", true)
+    folder.ChildAdded:Connect(function(model)
+        task.defer(function()
+            if not model or not model.Parent then return end
+            if kind == "tile" then
+                local k = model:GetAttribute("TileKey")
+                if k then setCityModelVisible(model, exploredTiles[k] == true) end
+            elseif kind == "unit" then
+                local uid = model:GetAttribute("UnitUid")
+                if uid then
+                    local seen = {}
+                    for _, u in ipairs((latestState and latestState.unitList) or {}) do seen[u.uid] = true end
+                    setCityModelVisible(model, seen[uid] == true)
+                end
+            elseif kind == "city" then
+                local cid = model:GetAttribute("CityId")
+                if cid then
+                    local found = false
+                    for _, c in ipairs((latestState and latestState.cityList) or {}) do
+                        if c.id == cid then found = true break end
+                    end
+                    if not found then setCityModelVisible(model, false) end
+                end
+            end
+        end)
+    end)
+end
 
 -- Chests stay hidden until their tile has been explored (fog of war).
 local function refreshChestVisibility()
     local folder = workspace:FindFirstChild("Chests")
     if not folder then return end
+    watchFogFolder(folder, "tile")
     for _, model in ipairs(folder:GetChildren()) do
         local key = model:GetAttribute("TileKey")
         if key then
-            local vis = exploredTiles[key] == true
-            local hidden = model:GetAttribute("MinuteCivHidden") == true
-            if vis and hidden then
-                setCityModelVisible(model, true)
-                for _, d in ipairs(model:GetDescendants()) do
-                    if d:IsA("BillboardGui") then d.Enabled = true end
-                end
-            elseif not vis and not hidden then
-                setCityModelVisible(model, false)
-            end
+            -- Always re-apply (idempotent): catches descendants added since
+            -- the model was last hidden. The DescendantAdded watch in
+            -- setCityModelVisible handles anything arriving between calls.
+            setCityModelVisible(model, exploredTiles[key] == true)
         end
     end
 end
@@ -723,16 +781,11 @@ local function refreshFogVisibility()
     if currentState ~= "Match" or not latestState then return end
     local bfolder = workspace:FindFirstChild("Buildings")
     if bfolder then
+        watchFogFolder(bfolder, "tile")
         for _, model in ipairs(bfolder:GetChildren()) do
             local key = model:GetAttribute("TileKey")
             if key then
-                local vis = exploredTiles[key] == true
-                local hidden = model:GetAttribute("MinuteCivHidden") == true
-                if vis and hidden then
-                    setCityModelVisible(model, true)
-                elseif not vis and not hidden then
-                    setCityModelVisible(model, false)
-                end
+                setCityModelVisible(model, exploredTiles[key] == true)
             end
         end
     end
@@ -740,16 +793,11 @@ local function refreshFogVisibility()
     for _, u in ipairs(latestState.unitList or {}) do seenUnits[u.uid] = true end
     local ufolder = workspace:FindFirstChild("Units")
     if ufolder then
+        watchFogFolder(ufolder, "unit")
         for _, model in ipairs(ufolder:GetChildren()) do
             local uid = model:GetAttribute("UnitUid")
             if uid then
-                local vis = seenUnits[uid] == true
-                local hidden = model:GetAttribute("MinuteCivHidden") == true
-                if vis and hidden then
-                    setCityModelVisible(model, true)
-                elseif not vis and not hidden then
-                    setCityModelVisible(model, false)
-                end
+                setCityModelVisible(model, seenUnits[uid] == true)
             end
         end
     end
@@ -765,6 +813,7 @@ local function refreshCityPlates()
     end
     local citiesFolder = workspace:FindFirstChild("Cities")
     if citiesFolder then
+        watchFogFolder(citiesFolder, "city")
         for _, model in ipairs(citiesFolder:GetChildren()) do
             local cid = model:GetAttribute("CityId")
             if cid and not discoveredCities[cid] and not model:GetAttribute("MinuteCivHidden") then
@@ -1754,7 +1803,7 @@ local function setActionButton(button, index, text, action, enabled)
     end
     if enabled then
         button.BackgroundColor3 = index == 1 and C.gold or C.navy
-        button.TextColor3 = index == 1 and C.textDark or C.gold
+        button.TextColor3 = index == 1 and C.textDark or C.textLight
         button.Active = true
         button.AutoButtonColor = true
     else
@@ -1765,6 +1814,60 @@ local function setActionButton(button, index, text, action, enabled)
     end
 end
 
+
+-- Logo-chip rows: resource logos + amounts instead of resource words.
+local CHIP_ICON_KEYS = { Food = true, Production = true, Gold = true, Research = true, Energy = true, Tokens = true, Token = true, Coins = true, Army = true }
+local function fmtAmount(n)
+    n = tonumber(n) or 0
+    if math.floor(n) == n then return tostring(math.floor(n)) end
+    return (string.format("%.1f", n):gsub("%.0$", ""))
+end
+local function costEntries(cost)
+    if type(cost) ~= "table" then return {} end
+    if cost[1] ~= nil then return cost end
+    local out = {}
+    for _, k in ipairs({ "Food", "Production", "Gold", "Research" }) do
+        local v = tonumber(cost[k]) or 0
+        if v > 0 then table.insert(out, { key = k, amount = v }) end
+    end
+    return out
+end
+local function fillChips(holder, entries)
+    if not holder then return end
+    clearIconHolder(holder)
+    local order = 0
+    for _, e in ipairs(entries or {}) do
+        order += 1
+        if e.label then
+            local txt = tostring(e.label)
+            local w = math.max(30, #txt * 9 + 4)
+            local chip = new("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = order, Size = UDim2.new(0, w, 0, 20) }, holder)
+            mkLabel(chip, txt, 15, C.goldDeep, UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 1, 0), Enum.TextXAlignment.Left, F_BOLD)
+        elseif e.key and CHIP_ICON_KEYS[e.key] then
+            local amt = e.amount ~= nil and fmtAmount(e.amount) or ""
+            local txt = (e.perMin and amt ~= "" and "+" or "") .. amt .. (e.perMin and amt ~= "" and "/min" or "") .. (e.suffix or "")
+            local w = 22 + (#txt > 0 and (#txt * 8 + 4) or 0)
+            local chip = new("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = order, Size = UDim2.new(0, w, 0, 20) }, holder)
+            makeResIcon(chip, e.key, 0, 0, 20)
+            if txt ~= "" then
+                mkLabel(chip, txt, 15, C.textDark, UDim2.new(0, 22, 0, 0), UDim2.new(1, -22, 1, 0), Enum.TextXAlignment.Left, F_BOLD)
+            end
+        else
+            local txt = ""
+            if e.key == "TrainingSpeed" then
+                txt = fmtAmount(e.amount) .. (e.suffix or "")
+            elseif e.key then
+                txt = tostring(e.key) .. " " .. fmtAmount(e.amount) .. (e.suffix or "")
+            end
+            local w = math.max(30, #txt * 8 + 4)
+            local chip = new("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = order, Size = UDim2.new(0, w, 0, 20) }, holder)
+            mkLabel(chip, txt, 15, C.textDark, UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 1, 0), Enum.TextXAlignment.Left, F_BOLD)
+        end
+    end
+end
+local function appendEntries(list, entries)
+    for _, e in ipairs(costEntries(entries)) do table.insert(list, e) end
+end
 
 local function shortCostText(cost)
     cost = cost or {}
@@ -1794,6 +1897,8 @@ end
 function refreshContext()
     local s = latestState
     hideContextActions()
+    fillChips(UI.ctxChips, {})
+    local ctxChipEntries = {}
     actionSlotNames[1] = nil
     actionSlotNames[2] = nil
     if not s or currentState ~= "Match" then return end
@@ -1821,8 +1926,9 @@ function refreshContext()
                 local hallUpgrade = (hall and hall.upgrade and not hall.underConstruction) and hall.upgrade or nil
                 if hallUpgrade then
                     local up = hallUpgrade
-                    local label = "UPGRADE TOWN HALL L" .. tostring(up.targetLevel) .. "\n"
-                        .. shortCostText(up.cost) .. "  ·  " .. tostring(up.timeText)
+                    local label = "UPGRADE TOWN HALL L" .. tostring(up.targetLevel) .. "  ·  " .. tostring(up.timeText)
+                    table.insert(ctxChipEntries, { label = "COST" })
+                    appendEntries(ctxChipEntries, up.costInfo or up.cost)
                     setActionButton(UI.actBtn1, 1, label, "upgrade", up.canAfford == true)
                     UI.actBtn1.TextWrapped = true
                     UI.actBtn1.TextSize = 14
@@ -1835,8 +1941,11 @@ function refreshContext()
                     local qn = sset and sset.trainQueue and #sset.trainQueue or 0
                     if qn > 0 then
                         local q = sset.trainQueue[1]
+                        local queuedNames = {}
+                        for i = 2, qn do table.insert(queuedNames, tostring(sset.trainQueue[i].name)) end
                         queueText = " Training " .. tostring(q.name) .. " (ready in " .. timeText(q.remaining or 0) .. ")"
-                            .. (qn > 1 and (" (" .. tostring(qn - 1) .. " more queued)") or "") .. "." .. " Queue " .. tostring(qn) .. "/" .. tostring(queueLimit) .. "."
+                            .. (#queuedNames > 0 and (" · next: " .. table.concat(queuedNames, ", ")) or "")
+                            .. " · Queue " .. tostring(qn) .. "/" .. tostring(queueLimit) .. "."
                     end
                     local speedText = bl > 0 and (" Barracks L" .. tostring(bl) .. " makes training " .. tostring(math.floor(0.15 * bl * 100)) .. "% faster.") or " Tip: a Barracks makes training faster!"
                     if not (hall and hall.underConstruction) then
@@ -1849,9 +1958,15 @@ function refreshContext()
                         local cost = s.costs and s.costs[kind]
                         if cost then
                             local afford = (s.food or 0) >= cost.food and (s.production or 0) >= cost.prod and not full
-                            button.Text = names[kind] .. " · " .. fmt(cost.food) .. "F " .. fmt(cost.prod) .. "P"
-                            button.BackgroundColor3 = afford and C.navy or C.disabled
-                            button.TextColor3 = afford and C.gold or C.textMuted
+                            button.Text = names[kind]
+                            button.TextXAlignment = Enum.TextXAlignment.Left
+                            local chips = UI.trainChipLabels and UI.trainChipLabels[kind]
+                            if chips then
+                                if chips.Food then chips.Food.Text = fmt(cost.food) end
+                                if chips.Production then chips.Production.Text = fmt(cost.prod) end
+                            end
+                            button.BackgroundColor3 = afford and C.gold or C.disabled
+                            button.TextColor3 = afford and C.textDark or C.textMuted
                             button.Active = afford
                             button.AutoButtonColor = afford
                         end
@@ -1865,8 +1980,11 @@ function refreshContext()
                 local claimCap = tonumber(city.claimCap) or 0
                 UI.ctxLine.Text = UI.ctxLine.Text .. " Land " .. fmt(claimCount) .. "/" .. fmt(claimCap) .. ". Next tile in " .. timeText(city.nextExpandIn or 0) .. "."
                 if claimCount < claimCap then
-                    setActionButton(UI.actBtn2, 2, "EXPAND NOW · " .. fmt(city.expandCost or 0) .. "G", "expand", city.canBuyExpand == true)
+                    setActionButton(UI.actBtn2, 2, "EXPAND NOW", "expand", city.canBuyExpand == true)
+                    table.insert(ctxChipEntries, { label = "EXPAND" })
+                    table.insert(ctxChipEntries, { key = "Gold", amount = city.expandCost or 0 })
                 end
+                fillChips(UI.ctxChips, ctxChipEntries)
             elseif city.isNeutral then
                 UI.ctxTitle.Text = title .. "  ·  FREE CITY  ·  " .. defText
                 UI.ctxTitle.TextColor3 = C.textDark
@@ -1895,26 +2013,28 @@ function refreshContext()
                 UI.ctxTitle.TextColor3 = C.textMuted
                 UI.ctxLine.Text = "Move a unit here to reveal this part of the map."
             else
-                UI.ctxTitle.Text = "TILE  ·  " .. resName
+                UI.ctxTitle.Text = "TILE"
                 UI.ctxTitle.TextColor3 = C.goldDeep
                 local boost = resName ~= "None"
-                    and ("Matching " .. resourceText(resStr, false, "/") .. " buildings get +25% output here.")
-                    or "No resource bonus on this tile."
+                    and "Matching buildings get +25% output here."
+                    or "No bonus on this tile."
                 UI.ctxLine.Text = boost .. "\nThis tile is not part of your kingdom yet. Found a settlement nearby to claim it."
+                for _, rk in ipairs(splitResources(resStr)) do
+                    table.insert(ctxChipEntries, { key = rk })
+                end
+                fillChips(UI.ctxChips, ctxChipEntries)
             end
             return
         end
         local yieldText = ""
+        -- Land income for owned tiles is shown as logo chips below.
+        local tileResEntries = {}
         if tile.yield then
-            local bits = {}
-            if (tile.yield.food or 0) > 0 then table.insert(bits, "+" .. rateText(tile.yield.food) .. " Food") end
-            if (tile.yield.production or 0) > 0 then table.insert(bits, "+" .. rateText(tile.yield.production) .. " Production") end
-            if (tile.yield.gold or 0) > 0 then table.insert(bits, "+" .. rateText(tile.yield.gold) .. " Gold") end
-            if #bits > 0 then
-                    yieldText = "\nLand income: " .. table.concat(bits, ", ") .. " per minute."
-                else
-                    yieldText = "\nThis land gives no income by itself."
+            for _, pair in ipairs({ { "Food", tile.yield.food }, { "Production", tile.yield.production }, { "Gold", tile.yield.gold } }) do
+                if (pair[2] or 0) > 0 then
+                    table.insert(tileResEntries, { key = pair[1], amount = pair[2], perMin = true })
                 end
+            end
         end
         local b = buildingByTileKey(selectedTileKey)
         if b then
@@ -1927,15 +2047,22 @@ function refreshContext()
             local dmgText = b.damaged and ("\nDamaged: working at 50% for " .. timeText(math.max(0, (b.damagedUntil or 0) - os.time())) .. ".") or ""
             UI.ctxTitle.Text = tostring(b.name or "Building") .. " · Level " .. tostring(b.level) .. "/" .. tostring(b.maxLevel or 3)
             UI.ctxTitle.TextColor3 = C.goldDeep
-            UI.ctxLine.Text = tostring(b.desc or "") .. "\nCurrent output: " .. tostring(b.outputText or "") .. (b.matchesTile and " (tile match bonus included)" or "") .. "." .. dmgText .. yieldText
+            UI.ctxLine.Text = tostring(b.desc or "") .. (b.matchesTile and " Tile match bonus active." or "") .. dmgText
+            for _, e in ipairs(tileResEntries) do table.insert(ctxChipEntries, e) end
+            if b.outputInfo and #b.outputInfo > 0 then
+                table.insert(ctxChipEntries, { label = "OUTPUT" })
+                appendEntries(ctxChipEntries, b.outputInfo)
+            end
             if b.upgrade then
                 local up = b.upgrade
-                local label = "UPGRADE TO L" .. tostring(up.targetLevel) .. "\n"
-                    .. shortCostText(up.cost) .. "  ·  " .. tostring(up.timeText)
+                local label = "UPGRADE TO L" .. tostring(up.targetLevel) .. "  ·  " .. tostring(up.timeText)
+                table.insert(ctxChipEntries, { label = "COST" })
+                appendEntries(ctxChipEntries, up.costInfo or up.cost)
                 setActionButton(UI.actBtn1, 1, label, "upgrade", up.canAfford == true)
                 UI.actBtn1.TextWrapped = true
                 UI.actBtn1.TextSize = 15
             end
+            fillChips(UI.ctxChips, ctxChipEntries)
             return
         end
         if tile.underConstruction then
@@ -1947,10 +2074,11 @@ function refreshContext()
             UI.ctxLine.Text = "This will be ready in " .. timeText(job and job.remaining or 0) .. ". Your settlement can only build one thing at a time." .. yieldText
             return
         end
-        UI.ctxTitle.Text = "EMPTY TILE  ·  " .. resourceText(tile.resources or tile.resource, true)
-            .. (#splitResources(tile.resources or tile.resource) > 1 and " RESOURCES" or " RESOURCE")
+        UI.ctxTitle.Text = "EMPTY TILE"
         UI.ctxTitle.TextColor3 = C.goldDeep
-        UI.ctxLine.Text = "You can build a Farm, Workshop, Market, Barracks, Library, Storehouse or Watchtower here.\nMatching tiles give +25% output." .. yieldText
+        UI.ctxLine.Text = "You can build a Farm, Workshop, Market, Barracks, Library, Storehouse or Watchtower here.\nMatching tiles give +25% output."
+        for _, e in ipairs(tileResEntries) do table.insert(ctxChipEntries, e) end
+        fillChips(UI.ctxChips, ctxChipEntries)
         setActionButton(UI.actBtn1, 1, "BUILD HERE", "build", true)
         return
     end
@@ -2004,6 +2132,13 @@ function refreshContext()
         else
             setActionButton(UI.actBtn3, 3, "MOVE", "move", ready)
         end
+        if (unit.hp or 0) < (unit.maxHp or 0) then
+            if unit.healing then
+                UI.ctxLine.Text = UI.ctxLine.Text .. "\nHealing itself: +1 HP every 5s while it stays here."
+            elseif (unit.healIn or 0) > 0 then
+                UI.ctxLine.Text = UI.ctxLine.Text .. "\nLeft alone on this tile, it self-heals in " .. timeText(unit.healIn) .. "."
+            end
+        end
         UI.ctxLine.Text = UI.ctxLine.Text .. "\nTile " .. tostring(unit.tileKey) .. "."
         return
     end
@@ -2021,8 +2156,8 @@ local function refreshBuildPanel()
     local tile = tileByKey(tileKey)
     local resStr = tile and tostring(tile.resources or tile.resource or "") or ""
     local resName = resourceText(resStr, true)
-    UI.buildHeaderRight.Text = "TILE " .. resName
-    UI.buildSubLabel.Text = "Tile " .. tostring(tileKey) .. "  ·  " .. (resName ~= "None" and ("Matching " .. resourceText(resStr, false, "/") .. " buildings get +25% output.") or "No resource bonus on this tile.")
+    UI.buildHeaderRight.Text = "TILE"
+    UI.buildSubLabel.Text = "Tile " .. tostring(tileKey) .. "  ·  " .. (resName ~= "None" and "Matching buildings get +25% output here." or "No bonus on this tile.")
     local options = {}
     for _, o in ipairs(s.buildOptions or {}) do
         options[o.type] = o
@@ -2032,13 +2167,13 @@ local function refreshBuildPanel()
         if o then
             local copies = tonumber(o.ownedCount) or 0
             row.name.Text = tostring(o.name) .. (copies > 0 and ("  (owned " .. tostring(copies) .. ")") or "")
-            row.desc.Text = tostring(o.desc or "") .. "  |  " .. tostring(o.outputText or "")
-            local fullCost = fullCostText(o.cost)
-            row.cost.Text = fullCost ~= "" and fullCost or tostring(o.costText or "")
-            row.time.Text = "Time " .. tostring(o.timeText or "")
+            row.desc.Text = tostring(o.desc or "")
+            fillChips(row.outputChips, o.outputInfo)
+            fillChips(row.cost, o.costInfo or o.cost)
+            row.time.Text = tostring(o.timeText or "")
             if o.canAfford then
-                row.btn.BackgroundColor3 = C.navy
-                row.btn.TextColor3 = C.gold
+                row.btn.BackgroundColor3 = C.gold
+                row.btn.TextColor3 = C.textDark
                 row.btn.Active = true
                 row.btn.AutoButtonColor = true
                 row.btn.Text = "BUILD"
@@ -2047,7 +2182,7 @@ local function refreshBuildPanel()
                 row.btn.TextColor3 = C.textLight
                 row.btn.Active = false
                 row.btn.AutoButtonColor = false
-                row.btn.Text = "NEED RES"
+                row.btn.Text = "NEED MORE"
             end
             row.row.Visible = true
         else
@@ -2072,7 +2207,7 @@ local function requestBuildFromPanel(btype)
         if o.type == btype then option = o break end
     end
     if option and not option.canAfford then
-        setFeedback("Not enough resources for " .. tostring(option.name) .. " (" .. tostring(option.costText) .. ")")
+        setFeedback("Not enough supplies yet for " .. tostring(option.name) .. ".")
         return
     end
     buildEvent:FireServer("build", tileKey, btype)
@@ -2188,9 +2323,42 @@ local function updateSpyMarkers(active)
     end
 end
 
+-- Training widget: always-visible timer + queue for the first town hall
+-- that is training (plus a count of other towns still training).
+local trainSnapshotClock = 0
+local function refreshTrainingPanel()
+    if not UI.trainPanel then return end
+    local s = latestState
+    local first, firstQueue, otherCount = nil, nil, 0
+    for _, sset in ipairs((s and s.settlements) or {}) do
+        if sset.trainQueue and #sset.trainQueue > 0 then
+            if not first then
+                first, firstQueue = sset, sset.trainQueue
+            else
+                otherCount += 1
+            end
+        end
+    end
+    if not first then
+        if UI.trainPanel.Visible then UI.trainPanel.Visible = false end
+        return
+    end
+    local q = firstQueue[1]
+    local elapsed = math.max(0, os.clock() - trainSnapshotClock)
+    local remaining = math.max(0, (tonumber(q.remaining) or 0) - elapsed)
+    local duration = math.max(1, tonumber(q.duration) or 1)
+    local pct = math.clamp(1 - remaining / duration, 0, 1)
+    UI.trainPanel.Visible = true
+    UI.trainCityLabel.Text = tostring(first.name or "Town") .. (otherCount > 0 and ("  ·  +" .. otherCount .. " more training") or "")
+    UI.trainUnitLabel.Text = tostring(q.name or "Unit")
+    UI.trainFill.Size = UDim2.new(pct, 0, 1, 0)
+    UI.trainTimeLabel.Text = timeText(math.ceil(remaining)) .. "  ·  Queue " .. tostring(#firstQueue) .. "/" .. tostring(first.queueLimit or #firstQueue)
+end
+
 local function updateMatch(s)
     if not s then return end
     latestState = s
+    trainSnapshotClock = os.clock()
     rebuildStateIndex(s)
     if s.explored then
         exploredTiles = {}
@@ -2206,6 +2374,7 @@ local function updateMatch(s)
     applyFog()
     refreshChestVisibility()
     refreshFogVisibility()
+    refreshTrainingPanel()
     if s.lastChest and s.lastChest.at and s.lastChest.at ~= lastChestSeenAt then
         local firstSeen = lastChestSeenAt ~= nil
         lastChestSeenAt = s.lastChest.at
@@ -2293,8 +2462,7 @@ function updateWorldPanel(s)
     else
         UI.worldShieldLabel.Text = "Off - rivals can attack your cities. Leaving the world starts a 24h shield."
     end
-    UI.worldIncomeLabel.Text = "Food +" .. rateText(y.food) .. "/min · Production +" .. rateText(y.production) .. "/min\n"
-        .. "Gold +" .. rateText(y.gold) .. "/min · Research +" .. rateText(y.research) .. "/min\n"
+    UI.worldIncomeLabel.Text = "+" .. rateText(y.food) .. "/min · +" .. rateText(y.production) .. "/min · +" .. rateText(y.gold) .. "/min · +" .. rateText(y.research) .. "/min\n"
         .. "Storage cap " .. fmt(s.storageCap or 400) .. " each"
     local timerParts = {}
     if (s.respawnLeft or 0) > 0 then
@@ -2395,7 +2563,7 @@ function updateTechPanel(s)
     local y = s.yields or {}
     local rp = math.floor(tonumber(s.researchPoints) or 0)
     local rate = tonumber(y.research) or 0
-    UI.techCountLabel.Text = fmt(rp) .. " RP  ·  +" .. rateText(rate) .. " RP/min"
+    UI.techCountLabel.Text = fmt(rp) .. "  ·  +" .. rateText(rate) .. "/min"
     local byId = {}
     for _, t in ipairs(s.techs) do byId[t.id] = t end
 
@@ -2447,7 +2615,8 @@ function updateTechPanel(s)
             nd.nameL.Text = tostring(t.name or "Upgrade")
             nd.descL.Text = tostring(t.desc or "")
             nd.tierL.Text = "TIER " .. tostring(nd.tier)
-            nd.tierL.TextColor3 = accent
+            nd.tierL.TextColor3 = accent == C.gold and C.textLight or accent
+            if nd.costIcon then nd.costIcon.Visible = not done end
 
             if done then
                 nd.stateL.Text = "✓ OWNED"
@@ -2455,15 +2624,15 @@ function updateTechPanel(s)
                 nd.nameL.TextColor3 = C.textLight
                 nd.descL.TextColor3 = C.textLight
                 nd.footL.Text = nextT and ("Next: " .. tostring(nextT.name)) or "Branch complete"
-                nd.footL.TextColor3 = accent
+                nd.footL.TextColor3 = accent == C.gold and C.textLight or accent
                 nd.node.BackgroundColor3 = Color3.fromRGB(30, 52, 66)
                 nd.stroke.Color = accent
                 nd.stroke.Thickness = 2.5
                 nd.stroke.Transparency = 0
                 nd.topBar.Visible = true
             elseif unlocked then
-                nd.stateL.Text = affordable and ("READY · " .. fmt(cost) .. " RP") or (fmt(cost) .. " RP")
-                nd.stateL.TextColor3 = affordable and C.gold or C.textLight
+                nd.stateL.Text = fmt(cost)
+                nd.stateL.TextColor3 = affordable and C.goodLight or C.textLight
                 nd.nameL.TextColor3 = C.textLight
                 nd.descL.TextColor3 = C.textLight
                 nd.footL.Text = nextT and ("Then: " .. tostring(nextT.name)) or "Final tier in this branch"
@@ -2492,7 +2661,7 @@ function updateTechPanel(s)
                 nd.stroke.Thickness = 3
                 nd.stroke.Transparency = 0
                 nd.footL.Text = "▶ " .. nd.footL.Text
-                nd.footL.TextColor3 = C.gold
+                nd.footL.TextColor3 = C.textLight
             end
         end
     end
@@ -2533,18 +2702,18 @@ function updateTechPanel(s)
         local prevT = selNode.tier > 1 and byId[chain[selNode.tier - 1]] or nil
         UI.techDetailStroke.Color = laneUI.accent
         UI.techDetailKicker.Text = string.upper(laneUI.title) .. " TREE  ·  TIER " .. tostring(selNode.tier) .. " OF 3"
-        UI.techDetailKicker.TextColor3 = laneUI.accent
+        UI.techDetailKicker.TextColor3 = laneUI.accent == C.gold and C.textLight or laneUI.accent
         UI.techDetailName.Text = tostring(sel.name or "Upgrade")
         local desc = tostring(sel.desc or "")
         if sel.done then
             if nextT then
-                desc = desc .. "\nOwned. Next in this branch: " .. tostring(nextT.name) .. " (" .. fmt(nextT.required or 0) .. " RP)."
+                desc = desc .. "\nOwned. Next in this branch: " .. tostring(nextT.name) .. " (" .. fmt(nextT.required or 0) .. ")."
             else
                 desc = desc .. "\nOwned. This branch is complete."
             end
         elseif sel.unlocked then
-            desc = desc .. "\nCost " .. fmt(cost) .. " RP."
-            if nextT then desc = desc .. " Leads to " .. tostring(nextT.name) .. " (" .. fmt(nextT.required or 0) .. " RP)." end
+            desc = desc .. "\nCost " .. fmt(cost) .. "."
+            if nextT then desc = desc .. " Leads to " .. tostring(nextT.name) .. " (" .. fmt(nextT.required or 0) .. ")." end
         else
             desc = desc .. "\nLocked. Buy " .. tostring(prevT and prevT.name or "the previous tier") .. " first."
         end
@@ -2557,8 +2726,8 @@ function updateTechPanel(s)
             btn.TextColor3 = C.goodLight
             btn.Active = false
             btn.AutoButtonColor = false
-            UI.techDetailCost.TextColor3 = C.gold
-            UI.techDetailCost.Text = nextT and ("Next: " .. tostring(nextT.name) .. " · " .. fmt(nextT.required or 0) .. " RP") or "All tiers in this branch are owned"
+            UI.techDetailCost.TextColor3 = C.textLight
+            UI.techDetailCost.Text = nextT and ("Next: " .. fmt(nextT.required or 0)) or "All tiers owned"
         elseif not sel.unlocked then
             btn.Text = "LOCKED"
             btn.BackgroundColor3 = C.navyDark
@@ -2568,29 +2737,29 @@ function updateTechPanel(s)
             UI.techDetailCost.TextColor3 = C.textLightMuted
             UI.techDetailCost.Text = "Buy " .. tostring(prevT and prevT.name or "the previous tier") .. " first"
         elseif rp >= cost then
-            btn.Text = "UPGRADE · " .. fmt(cost) .. " RP"
+            btn.Text = "UPGRADE · " .. fmt(cost)
             btn.BackgroundColor3 = C.gold
-            btn.TextColor3 = C.navyDark
+            btn.TextColor3 = C.textDark
             btn.Active = true
             btn.AutoButtonColor = true
             View.techTree.buyReady = true
-            UI.techDetailCost.TextColor3 = C.gold
-            UI.techDetailCost.Text = "You have " .. fmt(rp) .. " RP  ·  You can afford this"
+            UI.techDetailCost.TextColor3 = C.textLight
+            UI.techDetailCost.Text = fmt(rp) .. "  ·  affordable"
         else
-            btn.Text = "NEED " .. fmt(cost) .. " RP · HAVE " .. fmt(rp)
+            btn.Text = "NEED " .. fmt(cost) .. " · HAVE " .. fmt(rp)
             btn.BackgroundColor3 = C.navyDark
             btn.TextColor3 = C.textLight
             btn.Active = false
             btn.AutoButtonColor = false
             UI.techDetailCost.TextColor3 = C.textLight
-            UI.techDetailCost.Text = "You have " .. fmt(rp) .. " RP  ·  " .. fmt(math.max(0, cost - rp)) .. " more RP needed"
+            UI.techDetailCost.Text = fmt(rp) .. "  ·  " .. fmt(math.max(0, cost - rp)) .. " more needed"
         end
     end
 
-    UI.techRateLabel.Text = "Income: +" .. rateText(rate) .. " RP/min (passive income + Libraries)  ·  You have " .. fmt(rp) .. " RP"
+    UI.techRateLabel.Text = "Income: +" .. rateText(rate) .. "/min (passive + Libraries)  ·  You have " .. fmt(rp)
     if UI.techBtn then
         UI.techBtn.BackgroundColor3 = anyAffordable and C.gold or C.navy
-        UI.techBtn.TextColor3 = anyAffordable and C.navyDark or C.gold
+        UI.techBtn.TextColor3 = anyAffordable and C.textDark or C.textLight
         UI.techBtn.Text = "UPGRADES"
     end
 end
@@ -3080,6 +3249,9 @@ RunService.RenderStepped:Connect(function(dt)
     if currentState == "Match" and markerFrame % 12 == 0 then
         refreshCityPlates()
         refreshFogVisibility()
+    end
+    if currentState == "Match" and UI.trainPanel and UI.trainPanel.Visible and markerFrame % 6 == 0 then
+        refreshTrainingPanel()
     end
 end)
 
