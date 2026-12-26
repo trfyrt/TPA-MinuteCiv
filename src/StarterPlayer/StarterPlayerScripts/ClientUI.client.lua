@@ -73,22 +73,8 @@ local canvas = new("Frame", {
 local canvasScale = new("UIScale", { Scale = 1 }, canvas)
 
 -- ============ LAYOUT ============
-local View = require(script.Parent:WaitForChild("ClientUILayout")).build(UI, canvas)
-local lobby = View.lobby
-local coinsLabel = View.coinsLabel
-local shardsLabel = View.shardsLabel
-local pityLabel = View.pityLabel
-local activeName = View.activeName
-local activeRarity = View.activeRarity
-local activePassive = View.activePassive
-local activeUlt = View.activeUlt
-local pull1 = View.pull1
-local pull10 = View.pull10
-local lobbyNotice = View.lobbyNotice
-local collectionCount = View.collectionCount
-local grid = View.grid
-local startBtn = View.startBtn
-local techTree = View.techTree
+local LayoutHooks = { researchEvent = researchEvent }
+local View = require(script.Parent:WaitForChild("ClientUILayout")).build(UI, canvas, LayoutHooks)
 
 -- ============ STATE & HELPERS ============
 local currentState = "Lobby"
@@ -115,6 +101,11 @@ local selectedTileKey = nil
 -- No AP pool anymore: units act instantly and rest briefly (server-enforced).
 local prestigeArmed = false
 local prestigeArmToken = 0
+
+-- Forward declarations: these helpers are referenced by callbacks created
+-- earlier in the script but assigned later in this file.
+local refreshContext
+local updateWorldPanel, updateEmpirePanel, updateTechPanel, updateMirrorPanel
 
 local function timeText(seconds)
     seconds = math.max(0, math.floor(tonumber(seconds) or 0))
@@ -1800,7 +1791,7 @@ local function fullCostText(cost)
     return table.concat(parts, " + ")
 end
 
-local function refreshContext()
+function refreshContext()
     local s = latestState
     hideContextActions()
     actionSlotNames[1] = nil
@@ -2091,25 +2082,25 @@ end
 -- ============ LOBBY ============
 local function refreshLobby(p)
     if not p then return end
-    coinsLabel.Text = fmt(p.coins)
-    shardsLabel.Text = fmt(p.shards)
-    pityLabel.Text = fmt(p.pity) .. "/" .. fmt(p.pityLimit)
+    View.coinsLabel.Text = fmt(p.coins)
+    View.shardsLabel.Text = fmt(p.shards)
+    View.pityLabel.Text = fmt(p.pity) .. "/" .. fmt(p.pityLimit)
     local active = p.active and p.leaders and p.leaders[p.active] or nil
     if active then
-        activeName.Text = tostring(active.name)
-        activeRarity.Text = string.upper(tostring(active.rarity))
-        activeRarity.TextColor3 = RARITY_DARK[active.rarity] or C.textMuted
-        activePassive.Text = "Passive: " .. tostring(active.passive)
-        activeUlt.Text = "Ultimate: " .. tostring(active.ultimate) .. " (" .. fmt(active.energyCost) .. " Energy)\n" .. tostring(active.ultimateDesc)
+        View.activeName.Text = tostring(active.name)
+        View.activeRarity.Text = string.upper(tostring(active.rarity))
+        View.activeRarity.TextColor3 = RARITY_DARK[active.rarity] or C.textMuted
+        View.activePassive.Text = "Passive: " .. tostring(active.passive)
+        View.activeUlt.Text = "Ultimate: " .. tostring(active.ultimate) .. " (" .. fmt(active.energyCost) .. " Energy)\n" .. tostring(active.ultimateDesc)
     else
-        activeName.Text = "No Starter"
-        activeRarity.Text = "-"
-        activeRarity.TextColor3 = C.textMuted
-        activePassive.Text = "A random Common starter is assigned when your kingdom is founded."
-        activeUlt.Text = ""
+        View.activeName.Text = "No Starter"
+        View.activeRarity.Text = "-"
+        View.activeRarity.TextColor3 = C.textMuted
+        View.activePassive.Text = "A random Common starter is assigned when your kingdom is founded."
+        View.activeUlt.Text = ""
     end
 
-    for _, child in ipairs(grid:GetChildren()) do
+    for _, child in ipairs(View.grid:GetChildren()) do
         if child:IsA("TextButton") then
             child:Destroy()
         end
@@ -2147,7 +2138,7 @@ local function refreshLobby(p)
             Position = UDim2.new(0, (i - 1) * 160, 0, 0),
             Size = UDim2.new(0, 152, 0, 112),
             ClipsDescendants = true,
-        }, grid)
+        }, View.grid)
         corner(card, 9)
         stroke(card, isActive and C.gold or rc, isActive and 2.5 or (owned and 1.2 or 0.8), isActive and 0 or (owned and 0.25 or 0.55))
         new("Frame", { BackgroundColor3 = rc, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 4) }, card)
@@ -2160,7 +2151,7 @@ local function refreshLobby(p)
             end)
         end
     end
-    collectionCount.Text = ownedCount .. "/" .. #ids
+    View.collectionCount.Text = ownedCount .. "/" .. #ids
 end
 
 -- ============ MATCH UPDATES ============
@@ -2247,16 +2238,16 @@ local function updateMatch(s)
     end
 
     local y = s.yields or { food = 0, production = 0, gold = 0, research = 0 }
-    resGoldLabel.Text = fmt(s.gold)
-    resGoldRate.Text = "+" .. rateText(y.gold) .. "/min"
-    resFoodLabel.Text = fmt(s.food)
-    resFoodRate.Text = "+" .. rateText(y.food) .. "/min"
-    resProdLabel.Text = fmt(s.production)
-    resProdRate.Text = "+" .. rateText(y.production) .. "/min"
-    resResearchLabel.Text = fmt(s.researchPoints or 0)
-    resResearchRate.Text = "+" .. rateText(y.research) .. "/min"
-    resEnergyLabel.Text = fmt(s.energy)
-    resEnergyRate.Text = "/" .. fmt(s.energyMax or 100) .. " MAX"
+    UI.resGoldLabel.Text = fmt(s.gold)
+    UI.resGoldRate.Text = "+" .. rateText(y.gold) .. "/min"
+    UI.resFoodLabel.Text = fmt(s.food)
+    UI.resFoodRate.Text = "+" .. rateText(y.food) .. "/min"
+    UI.resProdLabel.Text = fmt(s.production)
+    UI.resProdRate.Text = "+" .. rateText(y.production) .. "/min"
+    UI.resResearchLabel.Text = fmt(s.researchPoints or 0)
+    UI.resResearchRate.Text = "+" .. rateText(y.research) .. "/min"
+    UI.resEnergyLabel.Text = fmt(s.energy)
+    UI.resEnergyRate.Text = "/" .. fmt(s.energyMax or 100) .. " MAX"
 
     local rpNow = math.floor(tonumber(s.researchPoints) or 0)
     local anyAffordable = false
@@ -2287,7 +2278,7 @@ local function updateMatch(s)
     end
 end
 
-local function updateWorldPanel(s)
+function updateWorldPanel(s)
     if not s then return end
     local y = s.yields or {}
     local names = {}
@@ -2327,7 +2318,7 @@ local function updateWorldPanel(s)
     UI.worldRivalsLabel.Text = #lines > 0 and table.concat(lines, "\n") or "No rival kingdoms here yet."
 end
 
-local function updateEmpirePanel(s)
+function updateEmpirePanel(s)
     if not s then return end
     local y = s.yields or {}
     UI.empireFood.Text = "Food " .. fmt(s.food) .. "  ·  +" .. rateText(y.food) .. "/min"
@@ -2395,12 +2386,12 @@ local function updateEmpirePanel(s)
     end
 end
 
-local function refreshTechSelection()
+function refreshTechSelection()
     if latestState then updateTechPanel(latestState) end
 end
 
-local function updateTechPanel(s)
-    if not s or not s.techs or not techTree then return end
+function updateTechPanel(s)
+    if not s or not s.techs or not View.techTree then return end
     local y = s.yields or {}
     local rp = math.floor(tonumber(s.researchPoints) or 0)
     local rate = tonumber(y.research) or 0
@@ -2423,24 +2414,24 @@ local function updateTechPanel(s)
     local DIM_TEXT = Color3.fromRGB(154, 168, 180)
     local LINK_OFF = Color3.fromRGB(72, 92, 110)
 
-    if not techTree.selected or not byId[techTree.selected] then
-        techTree.selected = nil
+    if not View.techTree.selected or not byId[View.techTree.selected] then
+        View.techTree.selected = nil
         for _, t in ipairs(s.techs) do
-            if not t.done and t.unlocked then techTree.selected = t.id break end
+            if not t.done and t.unlocked then View.techTree.selected = t.id break end
         end
-        if not techTree.selected then
+        if not View.techTree.selected then
             for _, t in ipairs(s.techs) do
-                if not t.done then techTree.selected = t.id break end
+                if not t.done then View.techTree.selected = t.id break end
             end
         end
-        if not techTree.selected then
-            for _, t in ipairs(s.techs) do techTree.selected = t.id break end
+        if not View.techTree.selected then
+            for _, t in ipairs(s.techs) do View.techTree.selected = t.id break end
         end
     end
 
     local anyAffordable = false
     for _, t in ipairs(s.techs) do
-        local nd = techTree.nodes[t.id]
+        local nd = View.techTree.nodes[t.id]
         if nd then
             local laneUI = lanesUI[nd.branch]
             local accent = laneUI and laneUI.accent or C.gold
@@ -2496,7 +2487,7 @@ local function updateTechPanel(s)
                 nd.topBar.Visible = false
             end
 
-            if techTree.selected == t.id then
+            if View.techTree.selected == t.id then
                 nd.stroke.Color = C.textLight
                 nd.stroke.Thickness = 3
                 nd.stroke.Transparency = 0
@@ -2506,7 +2497,7 @@ local function updateTechPanel(s)
         end
     end
 
-    for branch, links in pairs(techTree.links) do
+    for branch, links in pairs(View.techTree.links) do
         local accent = (lanesUI[branch] and lanesUI[branch].accent) or C.gold
         local chain = chains[branch] or {}
         for tier, link in pairs(links) do
@@ -2517,7 +2508,7 @@ local function updateTechPanel(s)
         end
     end
 
-    for branch, lane in pairs(techTree.lanes) do
+    for branch, lane in pairs(View.techTree.lanes) do
         local doneCount = 0
         for _, id in ipairs(chains[branch] or {}) do
             if byId[id] and byId[id].done then doneCount += 1 end
@@ -2532,8 +2523,8 @@ local function updateTechPanel(s)
         end
     end
 
-    local sel = techTree.selected and byId[techTree.selected] or nil
-    local selNode = techTree.selected and techTree.nodes[techTree.selected] or nil
+    local sel = View.techTree.selected and byId[View.techTree.selected] or nil
+    local selNode = View.techTree.selected and View.techTree.nodes[View.techTree.selected] or nil
     if sel and selNode then
         local laneUI = lanesUI[selNode.branch] or lanesUI.food
         local chain = chains[selNode.branch] or {}
@@ -2559,7 +2550,7 @@ local function updateTechPanel(s)
         end
         UI.techDetailDesc.Text = desc
         local btn = UI.techDetailBtn
-        techTree.buyReady = false
+        View.techTree.buyReady = false
         if sel.done then
             btn.Text = nextT and "OWNED ✓" or "BRANCH MAXED ✓"
             btn.BackgroundColor3 = C.navyDark
@@ -2582,7 +2573,7 @@ local function updateTechPanel(s)
             btn.TextColor3 = C.navyDark
             btn.Active = true
             btn.AutoButtonColor = true
-            techTree.buyReady = true
+            View.techTree.buyReady = true
             UI.techDetailCost.TextColor3 = C.gold
             UI.techDetailCost.Text = "You have " .. fmt(rp) .. " RP  ·  You can afford this"
         else
@@ -2604,7 +2595,7 @@ local function updateTechPanel(s)
     end
 end
 
-local function updateMirrorPanel(s)
+function updateMirrorPanel(s)
     if not s then return end
     UI.tokenLabel.Text = fmt(s.tokens or 0) .. " TOKENS"
     local m = s.mirror or {}
@@ -2705,7 +2696,7 @@ local function showLobby()
     orders = {}
     researchOrders = 0
     selectionBox.Adornee = nil
-    lobby.Visible = true
+    View.lobby.Visible = true
     UI.matchFrame.Visible = false
     UI.hudRoot.Visible = true
     UI.restoreBtn.Visible = false
@@ -2724,7 +2715,7 @@ local function showMatch()
     researchOrders = 0
     selectedKind, selectedCityId, selectedUnitUid, selectedTileKey = nil, nil, nil, nil
     selectionBox.Adornee = nil
-    lobby.Visible = false
+    View.lobby.Visible = false
     UI.matchFrame.Visible = true
     UI.hudRoot.Visible = true
     UI.restoreBtn.Visible = false
@@ -2753,24 +2744,24 @@ local function doPull(count)
         return gachaFn:InvokeServer(count)
     end)
     if not ok or not res then
-        lobbyNotice.Text = "Gacha is unavailable right now."
+        View.lobbyNotice.Text = "Gacha is unavailable right now."
         return
     end
     if not res.ok then
-        lobbyNotice.Text = tostring(res.reason or "Pull failed")
+        View.lobbyNotice.Text = tostring(res.reason or "Pull failed")
         return
     end
     local results = res.results or {}
     if #results == 0 then
-        lobbyNotice.Text = "No results"
+        View.lobbyNotice.Text = "No results"
         return
     end
     if #results == 1 then
         local r = results[1]
         if r.duplicate then
-            lobbyNotice.Text = "Duplicate " .. tostring(r.name) .. " (" .. tostring(r.rarity) .. ")  ->  +" .. fmt(r.shards) .. " Shards"
+            View.lobbyNotice.Text = "Duplicate " .. tostring(r.name) .. " (" .. tostring(r.rarity) .. ")  ->  +" .. fmt(r.shards) .. " Shards"
         else
-            lobbyNotice.Text = "Recruited " .. tostring(r.name) .. " (" .. tostring(r.rarity) .. ")! Set them active from your collection."
+            View.lobbyNotice.Text = "Recruited " .. tostring(r.name) .. " (" .. tostring(r.rarity) .. ")! Set them active from your collection."
         end
     else
         local newCount, shards = 0, 0
@@ -2781,7 +2772,7 @@ local function doPull(count)
                 newCount += 1
             end
         end
-        lobbyNotice.Text = "Pulled " .. #results .. ": " .. newCount .. " new leaders, +" .. fmt(shards) .. " Shards."
+        View.lobbyNotice.Text = "Pulled " .. #results .. ": " .. newCount .. " new leaders, +" .. fmt(shards) .. " Shards."
     end
 end
 
@@ -2821,13 +2812,16 @@ local function doMint(amount)
 end
 
 -- ============ WIRING ============
-pull1.MouseButton1Click:Connect(function() doPull(1) end)
-pull10.MouseButton1Click:Connect(function() doPull(10) end)
-startBtn.MouseButton1Click:Connect(function() startMatchEvent:FireServer() end)
+LayoutHooks.requestBuild = requestBuildFromPanel
+LayoutHooks.refreshTechSelection = refreshTechSelection
+LayoutHooks.refreshModal = refreshModal
+View.pull1.MouseButton1Click:Connect(function() doPull(1) end)
+View.pull10.MouseButton1Click:Connect(function() doPull(10) end)
+View.startBtn.MouseButton1Click:Connect(function() startMatchEvent:FireServer() end)
 
 UI.goalsBtn.MouseButton1Click:Connect(function() togglePanel(UI.worldPanel) end)
 UI.empireBtn.MouseButton1Click:Connect(function() togglePanel(UI.empirePanel) end)
-for _, card in ipairs({ foodCard, goldCard, prodCard, energyCard }) do
+for _, card in ipairs({ UI.foodCard, UI.goldCard, UI.prodCard, UI.energyCard }) do
     local b = Instance.new("TextButton")
     b.Name = "OpenEmpire"
     b.Text = ""
@@ -2842,7 +2836,7 @@ do
     b.Text = ""
     b.BackgroundTransparency = 1
     b.Size = UDim2.fromScale(1, 1)
-    b.Parent = researchCard
+    b.Parent = UI.researchCard
     b.MouseButton1Click:Connect(function() togglePanel(UI.techPanel) end)
 end
 UI.techBtn.MouseButton1Click:Connect(function() togglePanel(UI.techPanel) end)
@@ -3053,7 +3047,7 @@ gameState.OnClientEvent:Connect(function(payload)
         tickLength = payload.tickDuration
     end
     if payload.notice then
-        lobbyNotice.Text = tostring(payload.notice)
+        View.lobbyNotice.Text = tostring(payload.notice)
         if currentState == "Match" then
             setFeedback(payload.notice)
         end

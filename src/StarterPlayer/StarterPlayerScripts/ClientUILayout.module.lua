@@ -27,7 +27,8 @@ local addCloseButton = Theme.addCloseButton
 
 local Layout = {}
 
-function Layout.build(UI, canvas)
+function Layout.build(UI, canvas, Hooks)
+    Hooks = Hooks or {}
     -- ============ CHARACTER AVATARS ============
     local CHAR_MODELS = { starter = "Lion", mid = "Owl", endgame = "Beetle" }
     local charModelFolder = RS:FindFirstChild("CharModels")
@@ -289,11 +290,16 @@ function Layout.build(UI, canvas)
         return card, cardStroke, val, rate
     end
 
-    goldCard, goldCardStroke, resGoldLabel, resGoldRate = resourceCard(0, 84, C.gold, "Gold", "GOLD", true)
-    foodCard, foodCardStroke, resFoodLabel, resFoodRate = resourceCard(94, 84, Color3.fromRGB(130, 198, 118), "Food", "FOOD", true)
-    prodCard, prodCardStroke, resProdLabel, resProdRate = resourceCard(188, 72, Color3.fromRGB(255, 178, 110), "Production", "PRODUCTION", false)
-    researchCard, researchCardStroke, resResearchLabel, resResearchRate = resourceCard(270, 72, C.tokenLight, "Research", "RESEARCH", false)
-    energyCard, energyCardStroke, resEnergyLabel, resEnergyRate = resourceCard(352, 72, C.energyLight, "Energy", "ENERGY", false)
+    local goldCard, goldCardStroke, resGoldLabel, resGoldRate = resourceCard(0, 84, C.gold, "Gold", "GOLD", true)
+    local foodCard, foodCardStroke, resFoodLabel, resFoodRate = resourceCard(94, 84, Color3.fromRGB(130, 198, 118), "Food", "FOOD", true)
+    local prodCard, prodCardStroke, resProdLabel, resProdRate = resourceCard(188, 72, Color3.fromRGB(255, 178, 110), "Production", "PRODUCTION", false)
+    local researchCard, researchCardStroke, resResearchLabel, resResearchRate = resourceCard(270, 72, C.tokenLight, "Research", "RESEARCH", false)
+    local energyCard, energyCardStroke, resEnergyLabel, resEnergyRate = resourceCard(352, 72, C.energyLight, "Energy", "ENERGY", false)
+    UI.goldCard, UI.goldCardStroke, UI.resGoldLabel, UI.resGoldRate = goldCard, goldCardStroke, resGoldLabel, resGoldRate
+    UI.foodCard, UI.foodCardStroke, UI.resFoodLabel, UI.resFoodRate = foodCard, foodCardStroke, resFoodLabel, resFoodRate
+    UI.prodCard, UI.prodCardStroke, UI.resProdLabel, UI.resProdRate = prodCard, prodCardStroke, resProdLabel, resProdRate
+    UI.researchCard, UI.researchCardStroke, UI.resResearchLabel, UI.resResearchRate = researchCard, researchCardStroke, resResearchLabel, resResearchRate
+    UI.energyCard, UI.energyCardStroke, UI.resEnergyLabel, UI.resEnergyRate = energyCard, energyCardStroke, resEnergyLabel, resEnergyRate
 
     -- Right rail: vertical menu.
     UI.goalsBtn = mkButton(UI.hudRoot, "WORLD", 15, UDim2.new(0, 1136, 0, 64), UDim2.new(0, 124, 0, 44), C.paper, C.textDark, F_BOLD)
@@ -475,8 +481,8 @@ function Layout.build(UI, canvas)
         stroke(btn, C.gold, 1.2, 0.4)
         UI.buildRows[i] = { row = row, name = nameL, desc = descL, cost = costL, time = timeL, btn = btn, type = btype }
         btn.MouseButton1Click:Connect(function()
-            if requestBuildFromPanel then
-                requestBuildFromPanel(btype)
+            if Hooks.requestBuild then
+                Hooks.requestBuild(btype)
             end
         end)
     end
@@ -590,7 +596,7 @@ function Layout.build(UI, canvas)
     UI.techPanel.BackgroundColor3 = Color3.fromRGB(16, 28, 40)
     UI.techHeader = makeHeader(UI.techPanel, "UPGRADES", 54)
     UI.techCountLabel = mkLabel(UI.techHeader, "0 RP", 18, C.textLight, UDim2.new(0, 520, 0, 0), UDim2.new(0, 320, 0, 52), Enum.TextXAlignment.Right, F_BOLD)
-    UI.techClose = addCloseButton(UI.techPanel, 54, function() UI.techPanel.Visible = false; refreshModal() end)
+    UI.techClose = addCloseButton(UI.techPanel, 54, function() UI.techPanel.Visible = false; if Hooks.refreshModal then Hooks.refreshModal() end end)
     mkLabel(UI.techPanel, "Passive income and Libraries earn Research Points every minute. Click any node to inspect it, then buy it.", 16, C.textLightMuted, UDim2.new(0, 24, 0, 58), UDim2.new(0, 888, 0, 24), Enum.TextXAlignment.Left, F_BODY)
     mkLabel(UI.techPanel, "Scroll sideways →", 15, C.goldDeep, UDim2.new(0, 920, 0, 58), UDim2.new(0, 216, 0, 24), Enum.TextXAlignment.Right, F_BOLD)
 
@@ -717,7 +723,7 @@ function Layout.build(UI, canvas)
 
                 node.MouseButton1Click:Connect(function()
                     techTree.selected = techId
-                    if refreshTechSelection then refreshTechSelection() end
+                    if Hooks.refreshTechSelection then Hooks.refreshTechSelection() end
                 end)
 
                 techTree.nodes[techId] = {
@@ -748,8 +754,8 @@ function Layout.build(UI, canvas)
     UI.techDetailBtn.Active = false
     UI.techDetailBtn.AutoButtonColor = false
     UI.techDetailBtn.MouseButton1Click:Connect(function()
-        if techTree.buyReady and techTree.selected then
-            researchEvent:FireServer(techTree.selected)
+        if Hooks.researchEvent and techTree.buyReady and techTree.selected then
+            Hooks.researchEvent:FireServer(techTree.selected)
         end
     end)
 

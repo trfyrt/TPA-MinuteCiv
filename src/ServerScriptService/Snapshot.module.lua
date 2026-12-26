@@ -284,7 +284,7 @@ function Snapshot.build(self, player)
 				hp = math.floor(u.hp + 0.5),
 				maxHp = math.floor(u.maxHp + 0.5),
 				moves = self:unitMoves(pd, u.kind),
-				restLeft = unitRestLeft(u, now),
+				restLeft = self:unitRestLeft(u, now),
 				reach = self:reachableTiles(pd, u),
 				canSettleHere = self:canSettle(u.tile, ownerId),
 				attackTarget = attackKind ~= nil,

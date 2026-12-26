@@ -1,7 +1,7 @@
 # MinuteCiv — Status & Roadmap
 
 > Living status document for agents. **Read this first** before exploring scripts or playtesting.
-> Local copy (source of truth on this machine): `D:\obisidan\tes\MinuteCiv_STATUS.md`.
+> Local copy (source of truth): `D:\TPA-MinuteCiv\docs\MinuteCivStatus.md` in the Rojo repo; `D:\obisidan\tes\MinuteCiv_STATUS.md` is a mirror.
 > Studio mirror: `ServerStorage.MinuteCivStatus` (ModuleScript returning this markdown as a string; read `.Source` or `require()`).
 > PRD: `D:\obisidan\tes\MinuteCiv_PRD.md` (older PRD; described the earlier timed 10-minute match and is superseded by the endless persistent-world design below).
 
@@ -13,7 +13,7 @@
 | Studio instance | `92fa833f-c33c-498e-ae19-82230799b418` (re-list with `list_roblox_studios` if disconnected) |
 | Saved version | Latest `save_place` version. Source **v113** saved as **v123**; this doc mirror re-synced in a follow-up save (`game.PlaceVersion` can look stale). v76 persistent-world build; v78–79 ClientUI upgrade UI + accelerated test fixtures; v80–84 playtest fixes + first performance pass; v86 no unit land claiming, per-tile yields, incremental settlement expansion with Gold buy-in, direct MOVE control, Warrior support gate, camera toggle; v87–106 tycoon/prestige/real-time expansion/camera-marker work; v107 exact-tile movement for all units; v108 unit markers + context TILE readout; v109 hex-shaped move highlights, gold empty-tile overlay, ground-plane move clicks, city unit ring/top seating, move-mode disarm on 0 moves; v110 screen-space input fix (`ScreenPointToRay`), marker pill alignment + click-through during move mode, right-drag orbit for the strategy camera; v111 move-as-explore costs 1 AP, unit moves Settler 1 / Scout 3 / Warrior 2, Warrior attacks without support, resource info for any clicked tile, fog of war (explored memory vs current sight); v112 multi-resource tiles (1-3 types each) with toggleable on-tile resource symbols; v113 unit selection and movement also work in the third-person camera. Accelerated fixtures still present — see **In progress / Next**. v127 visual quick wins: owner-colored hex rim instead of repainting owned tiles, Fabric-textured fog with per-tile shade variation, raised city nameplates with city-ring unit markers below the unit, closer strategy camera (distance 140, zoom 95–260), units enlarged ~1.45x, tuned Lighting + ColorGrade. v114 tycoon production HUD + Upgrade Workshop (resource cards, production badges, 3-branch upgrade tree; source v114 saved with the v114 doc update). v166 typography/spacing pass. v167 passive RP (+1/min base) + free starter Library per settlement, Upgrades modal rebuilt as a horizontal scrollable 3-lane node tree, context bar shrunk to 740x158; source v167 saved as place version **170** (doc mirror re-synced in the follow-up save). |
 | Last updated | 2026-12-25 |
-| Local copies | `D:\obisidan\tes\MinuteCiv_STATUS.md` (this doc), `D:\obisidan\tes\MinuteCiv_PRD.md` (older timed-match PRD, superseded); backend working copies `C:\Users\chris\MinuteCiv_work\`; combined UI `C:\Users\chris\MinuteCiv_ClientUI.lua`; script source of truth is the Studio place (Edit mode `.Source`) |
+| Local copies | `D:\obisidan\tes\MinuteCiv_STATUS.md` (this doc), `D:\obisidan\tes\MinuteCiv_PRD.md` (older timed-match PRD, superseded); backend working copies `C:\Users\chris\MinuteCiv_work\`; combined UI `C:\Users\chris\MinuteCiv_ClientUI.lua`; script source of truth is the Rojo repo `D:\TPA-MinuteCiv` (synced into the place via `rojo serve` + Rojo plugin); `C:\Users\chris\MinuteCiv_work\` is legacy |
 
 ## Current state (v113, place v123)
 
@@ -37,7 +37,7 @@
 4. Update **Saved version** and **Last updated** when saving.
 5. Never assume — playtest after layout/script changes. Script `.Source` is only editable in **Edit** mode; stop Play first.
 6. `save_place` returns the real saved version even when `game.PlaceVersion` looks stale.
-7. After changing any script in Studio, re-export it to `C:\Users\chris\MinuteCiv_work\` (and `C:\Users\chris\MinuteCiv_ClientUI.lua` for ClientUI) so the local copies stay byte-identical to Studio. Local copies are only authoritative when they match Studio.
+7. Scripts live in the Rojo repo `D:\TPA-MinuteCiv\src\`. Edit files there, sync with Rojo (`rojo serve` + plugin Connect), playtest, then `save_place`. Do not edit script `.Source` in Studio except emergencies — export those back to the repo immediately so repo and place stay byte-identical.
 
 ## Source map
 
