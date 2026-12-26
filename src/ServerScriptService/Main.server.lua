@@ -10,19 +10,6 @@ local TechTree = require(SSS:WaitForChild("TechTree"))
 local Buildings = require(SSS:WaitForChild("Buildings"))
 
 local remotes = RS:WaitForChild("Remotes")
-local unitActionEvent = nil
-local trainEvent = remotes:WaitForChild("TrainUnit")
-local researchEvent = remotes:WaitForChild("Research")
-local ultimateEvent = remotes:WaitForChild("Ultimate")
-local selectLeaderEvent = remotes:WaitForChild("SelectLeader")
-local startMatchEvent = remotes:WaitForChild("StartMatch")
-local returnLobbyEvent = remotes:WaitForChild("ReturnLobby")
-local clientReady = remotes:WaitForChild("ClientReady")
-local gachaFn = remotes:WaitForChild("GachaPull")
-local prophecyFn = remotes:WaitForChild("ProphecyPull")
-local gameState = remotes:WaitForChild("GameState")
-local playerState = remotes:WaitForChild("PlayerState")
-local playerProfile = remotes:WaitForChild("PlayerProfile")
 
 local function ensureRemote(className, name)
     local r = remotes:FindFirstChild(name)
@@ -33,9 +20,46 @@ local function ensureRemote(className, name)
     end
     return r
 end
-local buildEvent = ensureRemote("RemoteEvent", "Build")
-local moveEvent = ensureRemote("RemoteEvent", "MoveUnit")
-local mintCoinsFn = ensureRemote("RemoteFunction", "MintCoins")
+
+local REMOTE_DEFS = {
+    { "ClientReady", "RemoteEvent" },
+    { "GachaPull", "RemoteFunction" },
+    { "ProphecyPull", "RemoteFunction" },
+    { "UnitAction", "RemoteEvent" },
+    { "TrainUnit", "RemoteEvent" },
+    { "Research", "RemoteEvent" },
+    { "Ultimate", "RemoteEvent" },
+    { "SelectLeader", "RemoteEvent" },
+    { "StartMatch", "RemoteEvent" },
+    { "ReturnLobby", "RemoteEvent" },
+    { "GameState", "RemoteEvent" },
+    { "PlayerState", "RemoteEvent" },
+    { "PlayerProfile", "RemoteEvent" },
+    { "Build", "RemoteEvent" },
+    { "MoveUnit", "RemoteEvent" },
+    { "MintCoins", "RemoteFunction" },
+    { "EndTurn", "RemoteEvent" },
+}
+local R = {}
+for _, def in ipairs(REMOTE_DEFS) do
+    R[def[1]] = ensureRemote(def[2], def[1])
+end
+local clientReady = R.ClientReady
+local gachaFn = R.GachaPull
+local prophecyFn = R.ProphecyPull
+local unitActionEvent = R.UnitAction
+local trainEvent = R.TrainUnit
+local researchEvent = R.Research
+local ultimateEvent = R.Ultimate
+local selectLeaderEvent = R.SelectLeader
+local startMatchEvent = R.StartMatch
+local returnLobbyEvent = R.ReturnLobby
+local gameState = R.GameState
+local playerState = R.PlayerState
+local playerProfile = R.PlayerProfile
+local buildEvent = R.Build
+local moveEvent = R.MoveUnit
+local mintCoinsFn = R.MintCoins
 
 local STATE_LOBBY = "Lobby"
 local STATE_WORLD = "Match" -- client uses "Match" for the in-world screen
@@ -66,9 +90,9 @@ local function sendProfile(player)
     end
 end
 
-local function lobbyPayload(notice)
+local function statePayload(state, notice)
     return {
-        state = STATE_LOBBY,
+        state = state,
         phase = "World",
         tick = 0,
         ticksInPhase = 0,
@@ -81,19 +105,12 @@ local function lobbyPayload(notice)
     }
 end
 
-local function worldPayload(pd, notice)
-    return {
-        state = STATE_WORLD,
-        phase = "World",
-        tick = 0,
-        ticksInPhase = 0,
-        maxTicks = 0,
-        totalTicks = 0,
-        tickDuration = 0,
-        techs = TechTree.TECHS,
-        humans = onlineCount(),
-        notice = notice,
-    }
+local function lobbyPayload(notice)
+    return statePayload(STATE_LOBBY, notice)
+end
+
+local function worldPayload(notice)
+    return statePayload(STATE_WORLD, notice)
 end
 
 local function sendSnapshot(player, feedback)
@@ -175,7 +192,7 @@ local function enterWorld(player)
             msg = "Welcome back to your kingdom!"
         end
     end
-    gameState:FireClient(player, worldPayload(pd, msg))
+    gameState:FireClient(player, worldPayload(msg))
     sendSnapshot(player, msg)
     print("[MinuteCiv] " .. player.Name .. (isNew and " founded a new kingdom" or " entered the world")
         .. " (" .. onlineCount() .. " online)")
@@ -218,7 +235,7 @@ local function onPlayerAdded(player)
         sendProfile(player)
         local pd = Game:getData(player)
         if pd and not pd.offline then
-            gameState:FireClient(player, worldPayload(pd, nil))
+            gameState:FireClient(player, worldPayload(nil))
             sendSnapshot(player)
         else
             gameState:FireClient(player, lobbyPayload("Choose a leader, then enter the world."))
@@ -273,8 +290,12 @@ task.spawn(function()
 
         if clock - lastChestUpdate >= 10 then
             lastChestUpdate = clock
-            pcall(function() Game:updateChests(now) end)
-            pcall(function() Game:updateNeutralCities(now) end)
+            local function tick(label, fn)
+                local ok, err = pcall(fn)
+                if not ok then warn("[MinuteCiv] " .. label .. " error: " .. tostring(err)) end
+            end
+            tick("chest update", function() Game:updateChests(now) end)
+            tick("neutral city update", function() Game:updateNeutralCities(now) end)
         end
 
         if clock - lastOfflineProcess >= 10 then
@@ -316,7 +337,7 @@ clientReady.OnServerEvent:Connect(function(player)
     sendProfile(player)
     local pd = Game:getData(player)
     if pd and not pd.offline then
-        gameState:FireClient(player, worldPayload(pd, nil))
+        gameState:FireClient(player, worldPayload(nil))
         sendSnapshot(player)
     else
         gameState:FireClient(player, lobbyPayload())

@@ -1,7 +1,9 @@
 -- LeaderGacha (ModuleScript) - Minute Civ lobby gacha, profiles & prophecy pools
 local LeaderGacha = {}
 
-LeaderGacha.STARTING_COINS = 300
+local Persistence = require(game:GetService("ServerScriptService"):WaitForChild("Persistence"))
+
+LeaderGacha.STARTING_COINS = Persistence.STARTING_COINS
 LeaderGacha.PULL_COST = 100
 LeaderGacha.PITY_LIMIT = 50
 LeaderGacha.ODDS = { Common = 0.70, Rare = 0.20, Epic = 0.08, Mythic = 0.02 }
@@ -58,13 +60,27 @@ LeaderGacha.EndgamePool = {
         ultimate = "Golden Age", ultimateDesc = "Income x2 for the next 2 turns", energyCost = 100, weight = 13.3 },
 }
 
-local Persistence = require(game:GetService("ServerScriptService"):WaitForChild("Persistence"))
-
 LeaderGacha.profiles = setmetatable({}, { __mode = "k" })
 
-local function defaultProfile()
-    return { coins = LeaderGacha.STARTING_COINS, shards = 0, owned = {}, active = nil, pity = 0 }
+local charById = {}
+for id, data in pairs(LeaderGacha.LeaderData) do charById[id] = data end
+for _, entry in ipairs(LeaderGacha.MidPool) do charById[entry.id] = entry end
+for _, entry in ipairs(LeaderGacha.EndgamePool) do charById[entry.id] = entry end
+
+local function poolOdds(pool)
+    local total, out = 0, {}
+    for _, entry in ipairs(pool) do total += entry.weight or 1 end
+    for _, entry in ipairs(pool) do
+        local pct = math.floor(((entry.weight or 1) / total) * 100 + 0.5)
+        out[entry.rarity] = (out[entry.rarity] or 0) + pct
+    end
+    return out
 end
+
+local POOL_ODDS = {
+    mid = poolOdds(LeaderGacha.MidPool),
+    endgame = poolOdds(LeaderGacha.EndgamePool),
+}
 
 function LeaderGacha:getProfile(player)
     local p = self.profiles[player]
@@ -73,15 +89,8 @@ function LeaderGacha:getProfile(player)
     if not data then
         data = Persistence:load(player)
     end
-    p = data.profile
-    if type(p) ~= "table" then
-        p = defaultProfile()
-        data.profile = p
-    end
-    p.coins = tonumber(p.coins) or LeaderGacha.STARTING_COINS
-    p.shards = tonumber(p.shards) or 0
-    p.owned = type(p.owned) == "table" and p.owned or {}
-    p.pity = tonumber(p.pity) or 0
+    p = Persistence.normalizeProfile(type(data.profile) == "table" and data.profile or Persistence.newProfile())
+    data.profile = p
     local hasAny = false
     for _ in pairs(p.owned) do
         hasAny = true
@@ -115,13 +124,6 @@ function LeaderGacha:addCoins(player, amount)
     p.coins = math.max(0, p.coins + amount)
     self:saveProfile(player)
     return p.coins
-end
-
-function LeaderGacha:addShards(player, amount)
-    local p = self:getProfile(player)
-    p.shards += amount
-    self:saveProfile(player)
-    return p.shards
 end
 
 function LeaderGacha:duplicateToShards(rarity)
@@ -211,14 +213,11 @@ function LeaderGacha:rollProphecy(tier)
 end
 
 function LeaderGacha:charData(id)
-    if self.LeaderData[id] then return self.LeaderData[id] end
-    for _, e in ipairs(self.MidPool) do
-        if e.id == id then return e end
-    end
-    for _, e in ipairs(self.EndgamePool) do
-        if e.id == id then return e end
-    end
-    return nil
+    return charById[id]
+end
+
+function LeaderGacha:poolOdds(tier)
+    return POOL_ODDS[tier]
 end
 
 function LeaderGacha:profilePayload(player)

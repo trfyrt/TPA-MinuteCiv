@@ -592,12 +592,4 @@ function HexMap:placeMirror(map)
     return model
 end
 
-function HexMap:getTile(map, row, col)
-    return map.tileIndex[row .. ":" .. col]
-end
-
-function HexMap:getAllTiles(map)
-    return map.tiles
-end
-
 return HexMap

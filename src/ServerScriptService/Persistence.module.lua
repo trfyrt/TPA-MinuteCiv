@@ -44,9 +44,8 @@ local function deepCopy(v)
     end
     return out
 end
-Persistence.deepCopy = deepCopy
 
-local function defaultProfile()
+function Persistence.newProfile()
     return {
         coins = Persistence.STARTING_COINS,
         shards = 0,
@@ -55,6 +54,7 @@ local function defaultProfile()
         pity = 0,
     }
 end
+local defaultProfile = Persistence.newProfile
 
 local function defaultData()
     return {
@@ -82,6 +82,7 @@ local function normalizeProfile(p)
     end
     return p
 end
+Persistence.normalizeProfile = normalizeProfile
 
 local function normalizeLoaded(raw)
     if type(raw) ~= "table" then return nil end
@@ -114,10 +115,6 @@ end
 
 function Persistence:get(player)
     return self.data[player]
-end
-
-function Persistence:isDirty(player)
-    return self.dirty[player] == true
 end
 
 function Persistence:markDirty(player)
@@ -186,7 +183,6 @@ function Persistence:load(player)
 
     result = normalizeLoaded(result) or defaultData()
     result.profile = normalizeProfile(result.profile)
-    -- Keep runtime lock metadata out of the live table? It's fine to keep, saves overwrite it.
     self.data[player] = result
     self.tokens[player] = token
     self.locks[userId] = token
@@ -227,12 +223,16 @@ function Persistence:save(player, unlock)
     end
 end
 
-function Persistence:release(player)
-    if not self.data[player] then return end
+local function flushPlayer(self, player, unlock)
     if self.beforeSave then
         pcall(self.beforeSave, player)
     end
-    self:save(player, true)
+    return self:save(player, unlock)
+end
+
+function Persistence:release(player)
+    if not self.data[player] then return end
+    flushPlayer(self, player, true)
     local userId = tostring(player.UserId)
     self.data[player] = nil
     self.tokens[player] = nil
@@ -267,15 +267,6 @@ function Persistence:saveOffline(userId, data)
     end
 end
 
-function Persistence:saveAll(unlock)
-    for player, _ in pairs(self.data) do
-        if self.beforeSave then
-            pcall(self.beforeSave, player)
-        end
-        self:save(player, unlock)
-    end
-end
-
 function Persistence:start(beforeSave)
     if self.started then return end
     self.started = true
@@ -283,22 +274,16 @@ function Persistence:start(beforeSave)
     task.spawn(function()
         while true do
             task.wait(self.AUTOSAVE_INTERVAL)
-            for player, _ in pairs(self.data) do
+            for player in pairs(self.data) do
                 if self.dirty[player] and player.Parent then
-                    if self.beforeSave then
-                        pcall(self.beforeSave, player)
-                    end
-                    self:save(player, false)
+                    flushPlayer(self, player, false)
                 end
             end
         end
     end)
     game:BindToClose(function()
-        for player, _ in pairs(self.data) do
-            if self.beforeSave then
-                pcall(self.beforeSave, player)
-            end
-            self:save(player, true)
+        for player in pairs(self.data) do
+            flushPlayer(self, player, true)
         end
         task.wait(1)
     end)

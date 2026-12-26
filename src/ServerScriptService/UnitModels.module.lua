@@ -1,3 +1,4 @@
+-- UnitModels (ModuleScript) - procedural Settler, Scout and Warrior models
 local UnitModels = {}
 
 local function mk(props)
@@ -41,8 +42,9 @@ local function CR(parent, nm, len, dia, x, y, z, col, mat, rot)
 	return p
 end
 
-local ROT_Y = CFrame.Angles(0, 0, math.rad(90))
-local ROT_Z = CFrame.Angles(0, math.rad(90), 0)
+-- Named by the axis they rotate around.
+local ROT_ABOUT_Z = CFrame.Angles(0, 0, math.rad(90))
+local ROT_ABOUT_Y = CFrame.Angles(0, math.rad(90), 0)
 
 local function buildSettler(model, color)
 	local COL = color
@@ -77,18 +79,18 @@ local function buildSettler(model, color)
 	end
 	P(model, "Beard", Vector3.new(0.58, 0.34, 0.26), 0, 1.20, -0.52, HAIR, S)
 	Ball(model, "Hair", 1.42, 0, 1.64, 0.10, HAIR, S)
-	CR(model, "HatBrim", 0.14, 2.06, 0, 2.30, 0, STRW, F, ROT_Y)
-	CR(model, "HatCrown", 0.66, 1.26, 0, 2.66, 0, STRW, F, ROT_Y)
-	CR(model, "HatBand", 0.17, 1.31, 0, 2.48, 0, COL_D, F, ROT_Y)
+	CR(model, "HatBrim", 0.14, 2.06, 0, 2.30, 0, STRW, F, ROT_ABOUT_Z)
+	CR(model, "HatCrown", 0.66, 1.26, 0, 2.66, 0, STRW, F, ROT_ABOUT_Z)
+	CR(model, "HatBand", 0.17, 1.31, 0, 2.48, 0, COL_D, F, ROT_ABOUT_Z)
 	-- tall banner pole with hanging faction pennant
-	CR(model, "Pole", 5.00, 0.20, 1.50, 1.55, 0.10, WOOD, W, ROT_Y)
-	CR(model, "Ferrule", 0.22, 0.26, 1.50, -0.88, 0.10, GOLD, M, ROT_Y)
+	CR(model, "Pole", 5.00, 0.20, 1.50, 1.55, 0.10, WOOD, W, ROT_ABOUT_Z)
+	CR(model, "Ferrule", 0.22, 0.26, 1.50, -0.88, 0.10, GOLD, M, ROT_ABOUT_Z)
 	Ball(model, "Finial", 0.36, 1.50, 4.17, 0.10, GOLD, M)
 	CR(model, "Crossbar", 1.50, 0.14, 2.22, 3.55, 0.10, WOOD, W)
 	P(model, "Banner", Vector3.new(1.34, 1.60, 0.08), 2.20, 2.72, 0.10, COL, F)
 	P(model, "Fringe", Vector3.new(1.34, 0.14, 0.10), 2.20, 1.88, 0.10, GOLD, M)
 	P(model, "Emblem", Vector3.new(0.44, 0.44, 0.07), 2.20, 2.80, 0.045, GOLD, M, CFrame.Angles(0, 0, math.rad(45)))
-	CR(model, "EmblemDot", 0.10, 0.22, 2.20, 2.80, 0.025, GOLD, M, ROT_Z)
+	CR(model, "EmblemDot", 0.10, 0.22, 2.20, 2.80, 0.025, GOLD, M, ROT_ABOUT_Y)
 	return body
 end
 
@@ -163,16 +165,16 @@ local function buildWarrior(model, color)
 	P(model, "TabardHem", Vector3.new(1.00, 0.95, 0.10), 0, -1.00, -0.73, COL, F)
 	P(model, "TabardTrim", Vector3.new(1.04, 0.12, 0.11), 0, -1.42, -0.73, GOLD, M)
 	local body = P(model, "Body", Vector3.new(2.35, 1.85, 1.55), 0, 0, 0, COL, F)
-	CR(model, "EmblemRing", 0.10, 0.66, 0, 0.22, -0.80, GOLD, M, ROT_Z)
+	CR(model, "EmblemRing", 0.10, 0.66, 0, 0.22, -0.80, GOLD, M, ROT_ABOUT_Y)
 	Ball(model, "EmblemGem", 0.26, 0, 0.22, -0.87, COL_L, N)
 	P(model, "Belt", Vector3.new(2.45, 0.28, 1.64), 0, -0.72, 0, IRON_D, S)
 	P(model, "Buckle", Vector3.new(0.42, 0.32, 0.12), 0, -0.72, -0.85, GOLD, M)
 	P(model, "Cape", Vector3.new(1.98, 2.55, 0.16), 0, 0.05, 0.92, COL_D, F)
-	CR(model, "Gorget", 0.34, 1.16, 0, 1.02, 0, STEEL_D, M, ROT_Y)
-	CR(model, "Helm", 1.42, 1.36, 0, 1.78, 0, STEEL, M, ROT_Y)
-	CR(model, "HelmCap", 0.16, 1.44, 0, 2.50, 0, GOLD, M, ROT_Y)
+	CR(model, "Gorget", 0.34, 1.16, 0, 1.02, 0, STEEL_D, M, ROT_ABOUT_Z)
+	CR(model, "Helm", 1.42, 1.36, 0, 1.78, 0, STEEL, M, ROT_ABOUT_Z)
+	CR(model, "HelmCap", 0.16, 1.44, 0, 2.50, 0, GOLD, M, ROT_ABOUT_Z)
 	P(model, "Visor", Vector3.new(1.10, 0.22, 0.18), 0, 1.98, -0.64, DARK, S)
-	CR(model, "BrowBand", 0.18, 1.40, 0, 2.36, 0, GOLD, M, ROT_Y)
+	CR(model, "BrowBand", 0.18, 1.40, 0, 2.36, 0, GOLD, M, ROT_ABOUT_Z)
 	for _, pz in ipairs({ -0.45, 0, 0.45 }) do
 		Ball(model, "Plume", 0.62, 0, 2.86, pz, COL, F)
 	end
@@ -186,7 +188,7 @@ local function buildWarrior(model, color)
 	P(model, "Blade", Vector3.new(0.34, 2.00, 0.14), 1.74, 1.06, -0.52, STEEL_L, M)
 	P(model, "BladeTip", Vector3.new(0.24, 0.24, 0.14), 1.74, 2.14, -0.52, STEEL_L, M, DROT)
 	P(model, "Guard", Vector3.new(1.15, 0.22, 0.28), 1.74, 0.0, -0.52, GOLD, M)
-	CR(model, "Grip", 0.86, 0.24, 1.74, -0.48, -0.52, IRON_D, S, ROT_Y)
+	CR(model, "Grip", 0.86, 0.24, 1.74, -0.48, -0.52, IRON_D, S, ROT_ABOUT_Z)
 	Ball(model, "Pommel", 0.32, 1.74, -0.96, -0.52, GOLD, M)
 	return body
 end
@@ -199,8 +201,10 @@ function UnitModels.build(kind, color)
 		body = buildSettler(model, color)
 	elseif kind == "scout" then
 		body = buildScout(model, color)
-	else
+	elseif kind == "warrior" then
 		body = buildWarrior(model, color)
+	else
+		error("UnitModels.build: unknown unit kind " .. tostring(kind))
 	end
 	local hitbox = mk({
 		Name = "Hitbox",
